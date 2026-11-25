@@ -1,0 +1,934 @@
+# PubPilot --- Pub Management System
+
+> **Project status:** Active development\
+> **Current checkpoint:** Inventory workflow hardening --- Stage 8I in
+> progress\
+> **Business:** Cave Des Honorables · Cameroon\
+> **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
+> Africa/Douala
+
+PubPilot is a pub-management application being developed to support
+sales, billing, stock, expenses, daily reconciliation and owner
+oversight for Cave Des Honorables.
+
+This README is the working technical reference. It records confirmed
+product decisions, the known implementation state, the agreed permission
+policy, a proposed roadmap, engineering rules and current next actions.
+Update it whenever a stage is completed or a business decision changes.
+
+------------------------------------------------------------------------
+
+## 1. Project goals
+
+The application is intended to support:
+
+-   Fast counter sales, mainly for walk-in customers.
+-   Open bills / running tabs associated with a table or customer.
+-   Cash, MTN Mobile Money and Orange Money payments, including split
+    payments.
+-   Receipts that can be printed or shared.
+-   Product catalogue management, photos, categories, selling and
+    purchasing units.
+-   Deliveries, stock counts, stock incidents and controlled stock
+    adjustments.
+-   Expenses and cash movement tracking.
+-   Customer credit, limits, due dates and repayments.
+-   Daily closing with expected-versus-counted reconciliation.
+-   An owner dashboard usable from a phone.
+-   Owner, manager and employee accounts with role-based permissions.
+-   Reliable operation with intermittent internet and safe
+    synchronization when connectivity returns.
+
+Prioritize the actual operating needs of this Cameroonian bar/drinking
+spot over generic POS features that the business does not need.
+
+## 2. Confirmed business and product decisions
+
+  -----------------------------------------------------------------------
+  Area                                Decision
+  ----------------------------------- -----------------------------------
+  Business                            Cave Des Honorables
+
+  Country                             Cameroon
+
+  Currency                            XAF / FCFA
+
+  Timezone                            Africa/Douala
+
+  Interface language                  French only
+
+  Devices                             Android tablets and smartphones;
+                                      mixed device use
+
+  Hosting                             Cloud
+
+  Connectivity                        Internet may be unreliable
+
+  Frontend                            Django templates and JavaScript; no
+                                      separate React/npm frontend
+                                      currently planned
+
+  Customer flow                       Mostly walk-in
+
+  Billing                             Items, table or customer name,
+                                      payment method and receipt
+
+  Payment methods                     Cash, MTN MoMo and Orange Money
+
+  Open bills                          Running tables/tabs
+
+  Catalogue                           Product photos, categories, selling
+                                      price, purchase cost, units and
+                                      conversion factors
+
+  Stock                               Deliveries, physical counts, open
+                                      bottles and controlled adjustments
+
+  Roles                               Owner, manager and employee
+
+  Daily closing                       Manager submits; owner reviews and
+                                      approves
+
+  Product entry                       Manager may register a newly
+                                      received product; it can be sold
+                                      once entered
+
+  Stock incidents                     Employees report; manager prepares
+                                      an official adjustment request;
+                                      owner approves
+
+  Credit                              Owner authorizes customers and sets
+                                      limits; manager can issue credit
+                                      within the rules
+  -----------------------------------------------------------------------
+
+### Operating rules
+
+-   A newly registered product does not require a separate owner
+    approval before sale. Sensitive activity should still be visible to
+    the owner through notifications when that workflow is implemented.
+-   Managers can handle routine operations independently. Sensitive
+    actions require the appropriate owner approval.
+-   Reporting a stock incident must not itself change stock.
+-   Stock adjustments affect stock only after approval.
+-   Draft or returned stock adjustments may be cancelled by an owner or
+    manager with a mandatory reason and an audit trail. Submitted or
+    approved adjustments cannot be cancelled through that workflow.
+-   Daily closing is submitted by the manager and approved by the owner.
+-   Credit must be blocked when a customer's limit would be exceeded or
+    the customer has overdue debt, according to configured rules.
+-   Customer identification supports both name and phone number.
+    Normalize Cameroon phone numbers consistently (including +237) and
+    detect possible duplicates; do not silently merge customers.
+-   A credit sale records revenue and a receivable. A later repayment
+    records money received and must not create revenue a second time.
+-   Financial records and stock movements should not be silently
+    deleted. Corrections should use reversals or auditable adjustments.
+
+## 3. Technology and local environment
+
+### Current stack
+
+-   Python 3.14.5
+-   Django
+-   Django REST Framework
+-   PostgreSQL 18.3
+-   psycopg
+-   python-dotenv
+-   Pillow
+-   django-cors-headers
+-   Django templates and JavaScript
+
+### Recorded local setup
+
+-   Windows and PyCharm.
+-   Project directory: `C:\Users\user\PycharmProjects\pubpilot`
+-   Virtual environment: `.venv`
+-   Django project package: `config`
+-   PostgreSQL database: `pubpilot_db`
+-   Local PostgreSQL port: `5432`
+
+Never put database passwords, API secrets, private keys, production
+credentials or real customer information in this README or source
+control. Keep secrets in environment variables, normally loaded from
+`.env`. Maintain an `.env.example` with placeholder values only.
+
+### Apps currently in the project
+
+-   `accounts`
+-   `core`
+-   `catalog`
+-   `inventory`
+
+Django's built-in applications are also installed.
+
+## 4. Repository structure
+
+This is the known high-level structure, not a guarantee that every file
+shown exists:
+
+``` text
+pubpilot/
+├── .venv/
+├── accounts/
+│   ├── migrations/
+│   └── ...
+├── catalog/
+│   ├── migrations/
+│   └── ...
+├── config/
+│   ├── settings.py
+│   ├── urls.py
+│   └── ...
+├── core/
+│   ├── migrations/
+│   └── ...
+├── inventory/
+│   ├── migrations/
+│   ├── models.py
+│   ├── services.py
+│   ├── tests.py
+│   └── ...
+├── manage.py
+├── .env                 # local secrets; do not commit
+└── README.md
+```
+
+Update this section as the actual repository grows. Likely future app
+areas include sales, payments, customers/credit, expenses, cash
+management, reporting and notifications. Decide final app boundaries
+before implementation.
+
+## 5. Current data model
+
+### `accounts`
+
+-   Custom `User` extends `AbstractUser` and includes an optional phone
+    number.
+-   `PubMembership` links a user to a pub and assigns `OWNER`, `MANAGER`
+    or `EMPLOYEE`.
+-   A user/pub membership is unique.
+-   At most one active owner membership per pub is enforced.
+
+The configured user model is `accounts.User`. Do not casually replace or
+change `AUTH_USER_MODEL` after data and migrations exist.
+
+### `core`
+
+-   `Pub` stores pub identity, address, phone, currency, timezone,
+    language and active state.
+-   `PubSetting` stores settings including default credit days,
+    low-stock alerts and the negative-stock policy.
+-   The development database has one pub and one owner membership.
+
+### `catalog`
+
+Models include `Category`, `Unit`, `Product`, `ProductUnit` and
+`ProductPriceHistory`.
+
+Products are pub-scoped and can be inventory-tracked or non-inventory
+products. Product units allow different purchase and selling units
+through conversion factors.
+
+Seeded units include bottle, can, carton, crate, glass, litre,
+millilitre, pack, piece and shot. Categories and an initial product list
+have been seeded; the recorded product count was 39 at the last
+checkpoint.
+
+Examples: - Heineken is purchased by crate and sold by crate or
+individual bottle. - One Heineken crate contains 24 bottles. - Spirits
+may be tracked in millilitres and sold as shots or glasses. - Open
+bottles and partial measures require decimal quantities.
+
+The seed catalogue is not a substitute for the pub's actual physical
+inventory, purchase costs and selling prices. Those details must be
+collected and verified with the owner.
+
+### `inventory`
+
+Current models:
+
+-   `Supplier`
+-   `Delivery`
+-   `DeliveryItem`
+-   `StockMovement`
+-   `StockBalance`
+-   `StockCount`
+-   `StockCountItem`
+-   `StockAdjustment`
+-   `StockAdjustmentItem`
+-   `StockIncident`
+
+The stock movement ledger is the historical record of stock changes.
+`StockBalance` is the current balance for efficient reads and must
+remain consistent with the ledger.
+
+#### Movement types
+
+-   `PURCHASE_RECEIPT`
+-   `SALE`
+-   `SALE_REVERSAL`
+-   `BREAKAGE`
+-   `WASTAGE`
+-   `COMPLIMENTARY`
+-   `STOCK_ADJUSTMENT`
+-   `OPENING_STOCK`
+-   `RETURN_TO_SUPPLIER`
+
+Positive `quantity_delta` increases stock; negative `quantity_delta`
+decreases stock. Database constraints enforce nonzero quantities and
+valid movement direction.
+
+#### Inventory valuation
+
+The delivery receiving service updates weighted-average unit cost. Cost
+is expressed per base stock unit, not per crate or carton. Keep this
+convention consistent in future sales, margin and reporting
+calculations.
+
+#### Delivery workflow
+
+A delivery has `DRAFT`, `RECEIVED` and `CANCELLED` statuses. It records
+who created it and who received it, with a receiving timestamp.
+Receiving creates purchase-receipt movements and updates balances. The
+operation must be atomic and safe against duplicate processing.
+
+#### Stock-count workflow and agreed permissions
+
+A stock count snapshots expected quantities and stores physical counted
+quantities. Statuses are `DRAFT`, `SUBMITTED`, `APPROVED` and
+`RETURNED`.
+
+  Action                                Owner   Manager   Employee
+  ----------------------------------- ------- --------- ----------
+  Create stock count                      Yes       Yes         No
+  Enter physical counted quantities       Yes       Yes        Yes
+  Submit stock count                      Yes       Yes         No
+  Approve stock count                     Yes        No         No
+  Return stock count                      Yes        No         No
+  Receive a delivery                      Yes       Yes         No
+
+An approval must verify that expected quantities have not become stale
+since the count was prepared. Approval creates stock-adjustment
+movements for variances and updates balances atomically. The submitter
+must not approve their own submission.
+
+**Implementation note:** this permission policy has just been agreed.
+The service-layer permission checks and `StockCount` review metadata
+changes discussed with the user are proposed next edits, not yet
+confirmed as implemented.
+
+#### Stock incidents and adjustments
+
+-   An active pub member can report an incident.
+-   Reporting does not alter stock.
+-   An owner or manager can create an adjustment request from an
+    incident.
+-   An owner or manager can submit an adjustment.
+-   Only an owner can approve or return a submitted adjustment.
+-   The creator/submitter cannot approve their own adjustment.
+-   Approval creates the appropriate stock movement and updates the
+    balance.
+-   Returning requires a reason.
+-   Cancelling a draft or returned adjustment requires a reason, records
+    who cancelled it and when, and reopens its linked incident.
+-   A conditional uniqueness constraint prevents more than one active
+    adjustment for the same incident.
+
+## 6. Current development status
+
+### Implemented or completed at the last recorded checkpoint
+
+-   [x] Django project and virtual environment set up.
+-   [x] PostgreSQL database connection verified.
+-   [x] Custom user model and pub membership foundation.
+-   [x] Pub and pub settings models.
+-   [x] Catalogue models, units, categories and initial product seed
+    data.
+-   [x] Product unit conversion foundation.
+-   [x] Supplier and delivery models.
+-   [x] Stock movement ledger and stock balance models.
+-   [x] Delivery receiving service with atomic stock updates and
+    idempotency protection.
+-   [x] Stock-count models and core service functions.
+-   [x] Stock incident reporting service.
+-   [x] Stock adjustment request and approval workflow.
+-   [x] Stock adjustment cancellation and incident reopening workflow.
+-   [x] Inventory migrations applied through `inventory 0009` at the
+    last confirmed checkpoint.
+-   [x] `python manage.py check` passed at the last confirmed
+    checkpoint.
+-   [x] Inventory adjustment workflow tests added.
+
+### Current stage: Stage 8I --- inventory hardening and tests
+
+The latest recorded test file contains 12
+`StockAdjustmentWorkflowTests`. Eleven tests had previously passed;
+after the twelfth test was added, a fresh rerun had not yet been
+confirmed.
+
+Current review items:
+
+1.  Add active membership and role checks to delivery receiving.
+2.  Add active membership and role checks to stock-count creation and
+    submission.
+3.  Require an active member of the same pub to enter counted
+    quantities; employees are allowed for this action.
+4.  Use `select_for_update(of=("self",))` in stock-count approval to
+    avoid PostgreSQL attempting to lock a nullable joined relation.
+5.  Record who reviewed a stock count and when, including returns. The
+    current model has approval fields and `review_notes`, but not
+    generic `reviewed_by` / `reviewed_at` fields.
+6.  Add tests for stock-count permissions, submission rules, approval,
+    stale snapshots, return reasons and delivery permissions.
+7.  Re-run the relevant test suite after the changes.
+
+The permission policy has been agreed, but the corresponding code
+changes and migration for review metadata are **not yet confirmed
+complete**.
+
+### Migration checkpoint
+
+The last known applied inventory migration was `0009`, which added
+stock-adjustment cancellation fields and the
+active-adjustment-per-incident constraint. Verify the actual migration
+state with Django before generating or applying further migrations.
+
+## 7. Proposed development roadmap
+
+The stages below are a **proposed forward plan**, not a claim that all
+stage names or details were previously finalized. Reorder them if
+implementation or business discovery reveals dependencies.
+
+### Stage 8 --- Finish inventory safely
+
+**Objective:** make inventory workflows secure, testable and reliable
+before connecting them to sales.
+
+Work: - Finish role and membership checks for delivery and stock-count
+services. - Add stock-count review metadata. - Test delivery receipt,
+duplicate receipt protection and weighted-average cost. - Test
+stock-count creation, counting, submission, return, approval and
+stale-snapshot rejection. - Test incident reporting, adjustment
+creation, approval, return and cancellation. - Verify referenced pub,
+product, unit, delivery and user membership belong together. - Verify
+stock cannot go negative unless an explicit approved business rule
+permits it. - Add audit events for sensitive actions if a shared audit
+mechanism does not yet exist. - Reconcile balances against the movement
+ledger in tests.
+
+**Exit criteria:** inventory tests pass against PostgreSQL; unauthorized
+users are rejected; retries do not create duplicate movements; balances
+and ledger entries agree.
+
+### Stage 9 --- Sales and billing foundation
+
+**Objective:** create sales without compromising stock or financial
+records.
+
+Work: - Design `Sale`, `SaleItem` and sale status transitions before
+building screens. - Support item selection, quantity, selling unit, unit
+price, table/customer reference and staff member. - Snapshot product
+name, unit, quantity, conversion and price on each sale item so
+historical bills do not change when the catalogue changes. - Define
+open/draft, completed, partially paid, credit and void/reversed
+states. - Support open bills/tabs and adding items to an existing open
+bill. - Prefer reversal/correction records over rewriting completed
+transactions. - On completion, create stock movements in the same
+transaction as the sale state transition. - Use row locks and
+idempotency keys to prevent two devices completing the same sale
+twice. - Validate product availability and stock at completion. - Define
+what happens when connectivity is lost during a sale; never treat a
+client-side success as a server-confirmed sale.
+
+Keep sale, sale items, payments and stock movements as related but
+distinct records. A sale can be unpaid, partially paid or paid; stock,
+revenue and receivables must remain distinguishable.
+
+**Exit criteria:** sales can be opened, updated while open, completed
+once and reversed with auditable stock reversal; retries do not
+duplicate transactions.
+
+### Stage 10 --- Payments and receipts
+
+**Objective:** track how money is received independently from what was
+sold.
+
+Work: - Create payment records linked to a sale or customer account as
+appropriate. - Support Cash, MTN MoMo and Orange Money. - Support split
+payments. - Store amount, method, timestamp, receiving user,
+reference/transaction identifier and status. - Do not store payment
+credentials. - Define pending, failed, reversed and confirmed
+mobile-money states. - Define overpayment, change, refund and
+customer-credit-balance behavior. - Define receipt numbering, business
+identity fields, tax fields and French receipt content. - Generate
+printable and shareable receipts. - Verify Cameroon-specific fiscal and
+receipt requirements with a qualified local accountant or authority
+before production.
+
+**Exit criteria:** payment totals reconcile to sales; pending/failed
+payments are not treated as received; receipts show correct totals and
+payment breakdowns.
+
+### Stage 11 --- Customers and credit
+
+**Objective:** provide controlled customer credit and accurate debt
+tracking.
+
+Work: - Add customer records with name, normalized phone and relevant
+notes. - Detect likely duplicates but never silently merge customers. -
+Store credit authorization, limit, terms and active/blocked status. -
+Record credit sales as receivables. - Record repayments as separate
+receipt events, not new sales. - Calculate outstanding balances from
+auditable transactions or a carefully maintained ledger. - Enforce
+limits and overdue blocks on the server inside transactions. - Define
+who can authorize customers, change limits, issue credit, waive debt and
+record repayments. - Notify the owner about sensitive credit actions. -
+Test partial repayments, multiple repayments, over-limit attempts,
+overdue accounts and reversals.
+
+**Exit criteria:** every credit balance is explainable from
+transactions; limits and overdue rules cannot be bypassed by frontend or
+concurrent requests.
+
+### Stage 12 --- Expenses and cash movements
+
+**Objective:** record operational spending and other till movements.
+
+Work: - Create expense categories such as salaries, electricity,
+transport, breakage and other operating costs. - Record amount, method,
+date/time, category, description, user and optional supporting
+reference/photo. - Distinguish expenses from supplier purchases and
+stock receipts. - Track cash movements not represented by sales or
+expenses: opening float, cash added/removed, bank deposits and
+corrections. - Require reasons and suitable permissions for
+corrections. - Keep Cash, MTN MoMo and Orange Money balances distinct.
+
+**Exit criteria:** every till/mobile-money movement has a source and is
+counted exactly once.
+
+### Stage 13 --- Daily closing and reconciliation
+
+**Objective:** let the manager submit a complete daily close for owner
+review.
+
+Work: - Define the business day and cutoff in `Africa/Douala`. - Record
+opening float and expected amounts by payment channel. - Document the
+cash formula:
+
+`Opening float + cash sales + cash credit repayments - cash expenses + other cash movements`
+
+-   Reconcile MTN MoMo and Orange Money separately.
+-   Capture counted amounts and differences by channel.
+-   Include stock checks or stock-count references where required.
+-   Store totals and source references used at submission so later
+    changes cannot rewrite a historical close.
+-   Use DRAFT, SUBMITTED, RETURNED and APPROVED states.
+-   Lock submitted closings against ordinary edits.
+-   Manager submits; owner approves or returns with a reason.
+-   Reopening an approved close requires owner authorization and an
+    audit trail.
+-   Define treatment of late offline transactions and transactions
+    recorded after closing.
+
+**Exit criteria:** a close can be reproduced from underlying records;
+discrepancies are visible; approvals and reopenings are audited.
+
+### Stage 14 --- Owner dashboard, reporting and notifications
+
+**Objective:** provide operational visibility, especially on the owner's
+phone.
+
+Initial dashboard: - Today's sales. - Sales by payment method. - Cash
+expected and counted. - Stock levels and low-stock alerts. - Open
+bills/tabs. - Credit outstanding and overdue customers. - Expenses. -
+Voids, reversals, edits and sensitive actions. - Daily closing status. -
+Last successful synchronization time.
+
+Work: - Define every metric before implementing queries. - Use
+pub-scoped queries and appropriate indexes. - Avoid expensive historical
+calculations on every page load. - Show timestamps in the pub
+timezone. - Distinguish gross sales, payments received, credit issued,
+repayments and refunds. - Build owner review queues and notifications. -
+Avoid duplicate notifications on retries.
+
+**Exit criteria:** dashboard metrics reconcile with source records and
+are correctly scoped to the pub and business day.
+
+### Stage 15 --- User interface and operational workflows
+
+**Objective:** make the system practical for staff using tablets and
+phones.
+
+Work: - Build French screens for catalogue, deliveries, sales, open
+bills, stock counts, incidents, expenses, credit and closing. - Optimize
+POS for touch screens and fast repeated actions. - Avoid dense
+desktop-only tables on mobile. - Display clear validation errors and
+confirmations for sensitive actions. - Show the current user and role. -
+Hide unavailable actions in the UI, but enforce permissions in backend
+services too. - Include product photos where useful. - Provide
+printable/shareable receipts and useful loading, empty and error
+states. - Test on actual Android devices and likely printers.
+
+**Exit criteria:** staff can complete real workflows on target devices
+without relying on Django admin.
+
+### Stage 16 --- Offline resilience and synchronization
+
+**Objective:** handle unreliable internet without duplicate or
+contradictory records.
+
+This is a major architecture stage, not just a visual feature.
+
+Work: - Decide which operations may happen offline and which require
+server approval. - Use a PWA/service worker for the application shell
+and permitted static assets. - Store offline drafts and an outbound
+action queue locally using appropriate browser storage. - Give each
+queued operation a stable UUID/idempotency key. - Make server endpoints
+idempotent and revalidate every queued action during synchronization. -
+Track queued, syncing, synced, rejected and needs-attention states. -
+Display last successful sync time and unsynchronized action count. -
+Define conflict policies for stock, pricing, credit, permissions and
+open bills. - Never claim an owner approval or payment confirmation
+before server confirmation. - Keep approvals, stock adjustments,
+credit-limit changes and daily-close approval server-authoritative. -
+Test duplicate sync, out-of-order sync, expired sessions, device
+restart, lost connectivity mid-request and concurrent stock changes.
+
+Offline sales need an explicit policy for stock reservation and conflict
+resolution. Do not silently accept negative stock or overwrite another
+device's work to make offline mode appear seamless.
+
+**Exit criteria:** queued actions synchronize safely, retries do not
+duplicate records, conflicts are visible and recoverable, and
+server-authoritative actions remain protected.
+
+### Stage 17 --- Security, audit, backups and production deployment
+
+**Objective:** prepare for real business data and production operation.
+
+Work: - Review authentication, password policy, session security and
+account recovery. - Enforce pub scoping in every query and service. -
+Enforce permissions in backend code, not only templates or JavaScript. -
+Add an append-only audit trail for sensitive actions: actor, action,
+object, timestamp, reason and relevant before/after values. - Review
+file-upload validation and image size/type limits. - Configure HTTPS,
+secure cookies, allowed hosts, CSRF and CORS correctly. - Store secrets
+in the hosting provider's secret manager/environment. - Configure
+PostgreSQL backups and test restoration. - Define retention and access
+policies for receipts and uploads. - Add error monitoring, structured
+logs and uptime checks. - Test migrations against staging before
+production. - Create rollback and incident-response procedures. - Verify
+hosting region, privacy obligations and Cameroon business/tax
+requirements with qualified local advice.
+
+**Exit criteria:** tested restore, secure production configuration,
+monitoring and documented recovery procedure.
+
+### Stage 18 --- Pilot, training and iterative improvement
+
+**Objective:** validate the system with the real pub team.
+
+Work: - Load verified products, units, costs, selling prices and opening
+stock. - Reconcile opening stock physically before going live. - Create
+owner, manager and employee accounts with least-privilege roles. - Train
+staff using realistic scenarios. - Run a pilot and compare PubPilot
+records with existing records. - Record issues with reproduction steps,
+expected result and actual result. - Fix financial and stock
+discrepancies before expanding usage. - Keep a manual fallback procedure
+for outages. - Do not remove the old process until the owner trusts
+reconciliation results.
+
+**Exit criteria:** the owner signs off on sales, stock, payments and
+closing accuracy after a controlled pilot.
+
+## 8. Engineering rules
+
+### Data integrity
+
+-   Use `DecimalField` for money and measured quantities. Never use
+    floating point for financial calculations.
+-   Use timezone-aware datetimes and the pub timezone for business-day
+    logic.
+-   Use UUIDs for important business records where consistent with
+    existing conventions.
+-   Use database constraints for invariants that must hold even if
+    application code has a bug.
+-   Validate pub boundaries for products, suppliers, deliveries, sales
+    and customers.
+-   Use `transaction.atomic()` for workflows that update multiple
+    related records.
+-   Use `select_for_update()` when concurrent operations can change the
+    same record or balance.
+-   Use stable idempotency keys for retryable operations.
+-   Never rely on frontend validation for security or data integrity.
+
+### Ledgers and corrections
+
+-   Treat stock movements as an append-only ledger.
+-   Treat payments and cash movements as auditable financial events.
+-   Do not delete or rewrite completed sales, payments, stock movements
+    or approved closings.
+-   Correct mistakes through reversal/correction records with reasons
+    and actor metadata.
+-   Keep current balances transactionally consistent with the underlying
+    ledger and test that consistency.
+-   Never count a credit repayment as new sales revenue.
+
+### Permissions and approvals
+
+-   Every service accepting a user must verify active membership in the
+    relevant pub.
+-   Check roles in service/API code.
+-   Do not rely on hidden buttons or frontend route protection.
+-   Prevent self-approval where independent review is required.
+-   Require reasons for returns, cancellations, reversals and sensitive
+    corrections.
+-   Record who acted and when.
+-   Make owner approval queues visible and actionable.
+
+### Testing
+
+-   Write tests alongside each service.
+-   Test success, unauthorized users, invalid state transitions,
+    duplicates, boundary values, cross-pub access and concurrency where
+    relevant.
+-   Use database-backed tests for row locks and constraints; SQLite does
+    not reproduce all PostgreSQL behavior.
+-   Run focused tests during development and the full suite before
+    release.
+-   `python manage.py check` checks Django configuration; it does not
+    prove business logic is correct.
+
+### Separation of responsibilities
+
+-   Put business rules in service functions or a clearly defined domain
+    layer.
+-   Keep views/API endpoints thin: parse input, call services and return
+    responses.
+-   Keep templates and JavaScript responsible for presentation, not
+    authoritative business rules.
+-   Use serializers/forms for input validation, but enforce critical
+    invariants in services and database constraints too.
+-   Keep mobile-money, messaging and printing integrations behind
+    adapters so providers can change.
+
+## 9. Known setbacks and lessons
+
+1.  **PostgreSQL row-locking with nullable joins:**
+    `select_for_update()` combined with `select_related()` over a
+    nullable relation can cause PostgreSQL to reject the query.
+    Adjustment approval was changed to
+    `select_for_update(of=("self",))`. Apply the same pattern to
+    stock-count approval where the query joins nullable `submitted_by`.
+2.  **Authorization gaps in services:** some inventory services
+    initially accepted a user without verifying active membership and
+    role. Every user-facing service must enforce authorization
+    explicitly.
+3.  **Migration discipline:** model changes require migrations. Review
+    generated migrations and apply them deliberately. Do not edit
+    already-applied migration files to rewrite history.
+4.  **Test coverage is incomplete:** adjustment workflow tests exist,
+    but delivery and stock-count workflows need broader coverage. The
+    latest added test needs a fresh run.
+5.  **Python version compatibility:** this project uses Python 3.14.5.
+    Check package support before adding dependencies. A separate older
+    project encountered a Pillow build issue on Python 3.14, so verify
+    compatible wheels rather than assuming installation will work.
+6.  **Business data still needs verification:** seeded products are not
+    the pub's verified inventory, purchase costs, selling prices or
+    opening quantities.
+7.  **Offline behavior is a consistency challenge:** connectivity
+    affects sales, stock, payments and approvals. Plan around
+    idempotency and conflict handling rather than adding offline
+    behavior as an afterthought.
+
+When a new setback occurs, record the symptom, root cause, fix, affected
+files/migrations and regression test here.
+
+## 10. Local setup
+
+These instructions reflect the recorded Windows environment. Adjust if
+the machine changes.
+
+### 10.1 Open PowerShell in the project directory
+
+``` powershell
+cd C:\Users\user\PycharmProjects\pubpilot
+```
+
+### 10.2 Activate the virtual environment
+
+``` powershell
+.venv\Scripts\Activate.ps1
+```
+
+The prompt should begin with `(.venv)`. If PowerShell blocks activation,
+follow the machine's approved execution-policy procedure rather than
+changing security settings blindly.
+
+### 10.3 Install dependencies
+
+If `requirements.txt` exists:
+
+``` powershell
+python -m pip install -r requirements.txt
+```
+
+Keep dependency records updated and consider pinning tested versions for
+reproducible deployments.
+
+### 10.4 Configure environment variables
+
+Create `.env` using the actual variables required by
+`config/settings.py`. Maintain `.env.example` with safe placeholder
+values. Do not put real credentials in the README.
+
+### 10.5 Apply migrations and check the project
+
+``` powershell
+python manage.py migrate
+python manage.py check
+```
+
+### 10.6 Run the development server
+
+``` powershell
+python manage.py runserver
+```
+
+Open the local address printed by Django. Stop the server with `Ctrl+C`.
+
+### 10.7 Run tests
+
+All tests:
+
+``` powershell
+python manage.py test
+```
+
+Inventory app:
+
+``` powershell
+python manage.py test inventory
+```
+
+A specific class, if it exists with this exact name:
+
+``` powershell
+python manage.py test inventory.tests.StockAdjustmentWorkflowTests
+```
+
+### 10.8 Create and apply migrations
+
+After a model change:
+
+``` powershell
+python manage.py makemigrations
+python manage.py migrate
+```
+
+Review the generated migration before applying it. Then verify:
+
+``` powershell
+python manage.py showmigrations
+python manage.py check
+```
+
+Do not delete migration files or reset the database as a routine fix.
+
+## 11. Recommended workflow for every development task
+
+1.  Confirm the business rule: who acts, what is allowed and what
+    happens on failure.
+2.  Inspect existing models, services, migrations, tests and settings
+    before editing.
+3.  Design data changes: fields, relationships, constraints, indexes and
+    deletion behavior.
+4.  Implement business logic in services before building screens.
+5.  Add authorization: active pub membership, role, object ownership and
+    approval separation.
+6.  Add tests for success, failure, permissions, duplicates, cross-pub
+    access and edge cases.
+7.  Review generated migrations.
+8.  Run focused tests and checks.
+9.  Run the full test suite.
+10. Update this README with changes, migration numbers, tests run,
+    limitations and next checkpoint.
+
+For technical instructions, identify the correct environment:
+
+-   **PowerShell:** `python manage.py`, `pip`, `cd`, etc.
+-   **Django shell:** Python code after `python manage.py shell`.
+-   **PostgreSQL `psql`:** SQL commands at the PostgreSQL prompt.
+-   **PyCharm editor:** source-code changes to `.py`, `.html`, `.js`,
+    `.css` and configuration files.
+
+Do not paste Python source into PowerShell or SQL into the Django shell.
+
+## 12. Business information still to collect
+
+Confirm these with the owner before the relevant stages:
+
+-   Verified product list, categories and active/inactive products.
+-   Purchase unit, purchase cost, selling units and conversion factors
+    for every product.
+-   Selling prices and who may change them.
+-   Physical opening stock, including partial/open bottles.
+-   Supplier list and contact details.
+-   Receipt identity details and applicable Cameroon fiscal/tax
+    requirements.
+-   Printer requirements: local/Bluetooth printer, PDF sharing or both.
+-   Mobile-money confirmation process and available transaction
+    references.
+-   Credit eligibility, customer limits, due dates and repayment
+    permissions.
+-   Expense categories and approval thresholds.
+-   Opening cash float and exact closing procedure.
+-   Business-day closing time and treatment of overnight operations.
+-   Devices, browsers, printers and network conditions at the pub.
+-   Which actions must work offline and which must wait for server
+    confirmation.
+
+Do not invent prices, opening quantities, tax rates or legal receipt
+requirements.
+
+## 13. Definition of done
+
+A feature is not complete merely because its page loads or its model
+exists.
+
+A feature is complete only when: - Business rules are agreed. - Model
+constraints and service validation are in place. - Pub scoping and role
+permissions are tested. - Transactions and concurrency are considered. -
+Duplicate requests are safe where retries are possible. - Audit and
+correction behavior are defined. - Automated tests pass on PostgreSQL. -
+The UI works on intended devices and in French. - Error and offline
+behavior are understandable. - Documentation and the roadmap are
+updated.
+
+## 14. Immediate next actions
+
+At the latest recorded checkpoint:
+
+1.  Apply the agreed permission checks in `inventory/services.py`.
+2.  Add `reviewed_by` and `reviewed_at` to `StockCount`, then create and
+    apply the migration.
+3.  Update stock-count approval and return services to populate review
+    metadata.
+4.  Add stock-count and delivery permission/workflow tests.
+5.  Re-run inventory tests and the full test suite; investigate failures
+    before proceeding.
+6.  Review inventory ledger/balance consistency and finish Stage 8.
+7.  Only then begin the sales and billing design.
+
+**Do not start sales implementation until inventory receipt, count,
+adjustment, authorization and idempotency behavior are sufficiently
+tested.** Sales depend on these foundations.
+
+------------------------------------------------------------------------
+
+*Last updated: 2026-11-25. This document reflects the latest project
+context available in the development conversation. Verify actual source
+files, migration state and test results before treating any checklist
+item as currently complete.*
