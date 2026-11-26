@@ -1,8 +1,8 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Inventory workflow hardening --- Stage 8I in
-> progress\
+> **Current checkpoint:** Stage 8 (inventory hardening) complete; Stage 9
+> (sales and billing design) is next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -219,6 +219,12 @@ change `AUTH_USER_MODEL` after data and migrations exist.
     language and active state.
 -   `PubSetting` stores settings including default credit days,
     low-stock alerts and the negative-stock policy.
+-   `AuditEvent` is an append-only record of sensitive actions: pub,
+    actor, action name, object type and id, reason, before/after JSON and
+    timestamp. Events are written by `core.audit.record_audit_event`
+    inside the same transaction as the action (it refuses to run outside
+    a transaction). Saving over, updating or deleting an event raises
+    `AppendOnlyError`, and the admin shows events read-only.
 -   The development database has one pub and one owner membership.
 
 ### `catalog`
@@ -261,7 +267,11 @@ Current models:
 
 The stock movement ledger is the historical record of stock changes.
 `StockBalance` is the current balance for efficient reads and must
-remain consistent with the ledger.
+remain consistent with the ledger. A database constraint
+(`stock_balance_quantity_nonnegative`) guarantees a balance can never be
+below zero. `PubSetting.allow_negative_stock` exists but is **not used by
+any code**; if negative stock is ever allowed, the constraint must be
+dropped and the services changed to honour the setting.
 
 #### Movement types
 
@@ -313,10 +323,11 @@ since the count was prepared. Approval creates stock-adjustment
 movements for variances and updates balances atomically. The submitter
 must not approve their own submission.
 
-**Implementation note:** this permission policy has just been agreed.
-The service-layer permission checks and `StockCount` review metadata
-changes discussed with the user are proposed next edits, not yet
-confirmed as implemented.
+**Implemented and tested:** role checks on delivery receiving, count
+creation and submission; any active member may record counted quantities;
+approval and return are owner-only; the submitter cannot approve their own
+count; approval rejects a stale snapshot; `reviewed_by` / `reviewed_at`
+are recorded on approval and return.
 
 #### Stock incidents and adjustments
 
@@ -335,6 +346,13 @@ confirmed as implemented.
 -   A conditional uniqueness constraint prevents more than one active
     adjustment for the same incident.
 
+#### Audited actions
+
+These write an `AuditEvent` in the same transaction: delivery received,
+stock count approved (with per-product variances) and returned, stock
+adjustment approved, returned and cancelled. Returns and cancellations
+store the reason. Rejected actions write no event.
+
 ## 6. Current development status
 
 ### Implemented or completed at the last recorded checkpoint
@@ -350,49 +368,30 @@ confirmed as implemented.
 -   [x] Stock movement ledger and stock balance models.
 -   [x] Delivery receiving service with atomic stock updates and
     idempotency protection.
--   [x] Stock-count models and core service functions.
+-   [x] Stock-count workflow with role checks, stale-snapshot protection
+    and review metadata.
 -   [x] Stock incident reporting service.
--   [x] Stock adjustment request and approval workflow.
--   [x] Stock adjustment cancellation and incident reopening workflow.
--   [x] Inventory migrations applied through `inventory 0009` at the
-    last confirmed checkpoint.
--   [x] `python manage.py check` passed at the last confirmed
-    checkpoint.
--   [x] Inventory adjustment workflow tests added.
+-   [x] Stock adjustment request, approval, return and cancellation
+    workflow.
+-   [x] Database constraint: stock balance cannot be negative.
+-   [x] Append-only audit trail for sensitive inventory actions.
+-   [x] 61 automated tests passing on PostgreSQL (delivery, stock count,
+    incident, adjustment, cross-pub access, ledger consistency, audit
+    trail, balance constraint).
+-   [x] Repository on GitHub (private).
 
-### Current stage: Stage 8I --- inventory hardening and tests
+### Current stage: Stage 9 --- sales and billing design
 
-The latest recorded test file contains 12
-`StockAdjustmentWorkflowTests`. Eleven tests had previously passed;
-after the twelfth test was added, a fresh rerun had not yet been
-confirmed.
-
-Current review items:
-
-1.  Add active membership and role checks to delivery receiving.
-2.  Add active membership and role checks to stock-count creation and
-    submission.
-3.  Require an active member of the same pub to enter counted
-    quantities; employees are allowed for this action.
-4.  Use `select_for_update(of=("self",))` in stock-count approval to
-    avoid PostgreSQL attempting to lock a nullable joined relation.
-5.  Record who reviewed a stock count and when, including returns. The
-    current model has approval fields and `review_notes`, but not
-    generic `reviewed_by` / `reviewed_at` fields.
-6.  Add tests for stock-count permissions, submission rules, approval,
-    stale snapshots, return reasons and delivery permissions.
-7.  Re-run the relevant test suite after the changes.
-
-The permission policy has been agreed, but the corresponding code
-changes and migration for review metadata are **not yet confirmed
-complete**.
+Stage 8 is complete. The sales design (`Sale`, `SaleItem`, status
+transitions, stock movement on completion, idempotency) has not been
+started. Agree the business rules in section 7 / Stage 9 before writing
+models.
 
 ### Migration checkpoint
 
-The last known applied inventory migration was `0009`, which added
-stock-adjustment cancellation fields and the
-active-adjustment-per-incident constraint. Verify the actual migration
-state with Django before generating or applying further migrations.
+Applied through `inventory 0011` and `core 0002`. Verify the actual
+state with `python manage.py showmigrations` before generating or
+applying further migrations.
 
 ## 7. Proposed development roadmap
 
@@ -401,6 +400,8 @@ stage names or details were previously finalized. Reorder them if
 implementation or business discovery reveals dependencies.
 
 ### Stage 8 --- Finish inventory safely
+
+**Status: complete** (see section 6).
 
 **Objective:** make inventory workflows secure, testable and reliable
 before connecting them to sales.
@@ -743,6 +744,19 @@ closing accuracy after a controlled pilot.
     idempotency and conflict handling rather than adding offline
     behavior as an afterthought.
 
+8.  **Model fields without a migration:** `StockCount.reviewed_by` and
+    `reviewed_at` were added to the model and services but no migration
+    was created, so approving or returning a count would have failed on a
+    real database. Fixed by `inventory 0010`. Run
+    `python manage.py makemigrations --check --dry-run` before every
+    commit; it must report no changes.
+9.  **Never extract a zip over a migrations folder:** extracting archives
+    with `Expand-Archive -Force` replaced the whole `inventory/migrations/`
+    folder and deleted earlier migrations from the working copy. Recovery:
+    `git restore inventory/migrations`. Copy single files into place
+    instead, and check `git status` for `deleted:` lines before
+    committing.
+
 When a new setback occurs, record the symptom, root cause, fix, affected
 files/migrations and regression test here.
 
@@ -780,9 +794,9 @@ reproducible deployments.
 
 ### 10.4 Configure environment variables
 
-Create `.env` using the actual variables required by
-`config/settings.py`. Maintain `.env.example` with safe placeholder
-values. Do not put real credentials in the README.
+Copy `.env.example` to `.env` and fill in real values. `.env` is ignored
+by git; never commit it. Keep `.env.example` limited to placeholders. Do
+not put real credentials in the README.
 
 ### 10.5 Apply migrations and check the project
 
@@ -909,26 +923,26 @@ updated.
 
 ## 14. Immediate next actions
 
-At the latest recorded checkpoint:
+1.  Confirm the Stage 9 business rules with the owner: how bills and
+    tabs are opened and closed, what a void is and who may void, whether
+    prices can be changed at the counter, and how table or customer
+    names are recorded.
+2.  Design `Sale`, `SaleItem` and the sale status transitions on paper
+    (statuses, who may move between them, which stock movements each
+    transition creates) before writing models.
+3.  Decide how a sale reaches stock: one `SALE` movement per sale item on
+    completion, `SALE_REVERSAL` for voids, inside one transaction with
+    row locks and an idempotency key.
+4.  Collect verified products, prices, units and opening stock from the
+    owner (section 12).
+5.  Keep committing after each tested step; run the full test suite and
+    `makemigrations --check` first.
 
-1.  Apply the agreed permission checks in `inventory/services.py`.
-2.  Add `reviewed_by` and `reviewed_at` to `StockCount`, then create and
-    apply the migration.
-3.  Update stock-count approval and return services to populate review
-    metadata.
-4.  Add stock-count and delivery permission/workflow tests.
-5.  Re-run inventory tests and the full test suite; investigate failures
-    before proceeding.
-6.  Review inventory ledger/balance consistency and finish Stage 8.
-7.  Only then begin the sales and billing design.
-
-**Do not start sales implementation until inventory receipt, count,
-adjustment, authorization and idempotency behavior are sufficiently
-tested.** Sales depend on these foundations.
+**Do not start screens before the sales services and their tests exist.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-11-25. This document reflects the latest project
+*Last updated: 2026-11-26. This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
