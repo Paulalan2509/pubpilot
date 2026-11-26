@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from accounts.models import PubMembership
@@ -1032,3 +1033,28 @@ class AdjustmentCrossPubAndLedgerTests(InventoryTestBase):
         self.assertEqual(self.balance.quantity, Decimal('25.000'))
         self.assertEqual(StockMovement.objects.count(), 3)
         self.assert_balance_matches_ledger()
+
+
+class StockBalanceConstraintTests(InventoryTestBase):
+    """The database itself must refuse negative stock."""
+
+    def test_database_rejects_negative_balance_on_save(self):
+        self.balance.quantity = Decimal('-0.001')
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.balance.save()
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.quantity, Decimal('10.000'))
+
+    def test_database_rejects_negative_balance_on_bulk_update(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                StockBalance.objects.filter(pk=self.balance.pk).update(
+                    quantity=Decimal('-5'),
+                )
+
+    def test_zero_balance_is_allowed(self):
+        self.balance.quantity = Decimal('0')
+        self.balance.save()
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.quantity, Decimal('0'))

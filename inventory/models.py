@@ -477,6 +477,10 @@ class StockBalance(models.Model):
                 fields=['pub', 'product'],
                 name='unique_stock_balance_per_product'
             ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=0),
+                name='stock_balance_quantity_nonnegative'
+            ),
         ]
 
         indexes = [
