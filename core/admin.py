@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Pub, PubSetting
+from .models import AuditEvent, Pub, PubSetting
 
 
 class PubSettingInline(admin.StackedInline):
@@ -46,3 +46,23 @@ class PubSettingAdmin(admin.ModelAdmin):
     )
 
     search_fields = ('pub__name',)
+
+@admin.register(AuditEvent)
+class AuditEventAdmin(admin.ModelAdmin):
+    """Audit events can be viewed but never added, edited or deleted."""
+
+    list_display = (
+        'created_at', 'pub', 'actor', 'action', 'object_type', 'object_id',
+    )
+    list_filter = ('pub', 'action')
+    search_fields = ('object_id', 'reason', 'actor__username')
+    date_hierarchy = 'created_at'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

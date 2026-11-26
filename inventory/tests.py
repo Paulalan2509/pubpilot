@@ -4,11 +4,12 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 
 from accounts.models import PubMembership
 from catalog.models import Category, Product, ProductUnit, Unit
-from core.models import Pub
+from core.audit import record_audit_event
+from core.models import AppendOnlyError, AuditEvent, Pub
 
 from inventory.models import (
     Delivery,
@@ -1058,3 +1059,155 @@ class StockBalanceConstraintTests(InventoryTestBase):
         self.balance.save()
         self.balance.refresh_from_db()
         self.assertEqual(self.balance.quantity, Decimal('0'))
+
+
+class AuditTrailTests(InventoryTestBase):
+
+    def event(self, action):
+        return AuditEvent.objects.get(action=action)
+
+    def make_delivery(self):
+        supplier = Supplier.objects.create(pub=self.pub, name='S')
+        delivery = Delivery.objects.create(
+            pub=self.pub, supplier=supplier, reference='BL-9',
+            created_by=self.manager,
+        )
+        DeliveryItem.objects.create(
+            delivery=delivery, product_unit=self.crate_unit,
+            quantity=Decimal('1'), unit_cost=Decimal('12000'),
+        )
+        return delivery
+
+    def submitted_count(self, counted='8'):
+        sc = create_stock_count(pub_id=self.pub.pk, user=self.manager)
+        item = sc.items.get()
+        record_counted_quantity(
+            stock_count_id=sc.pk, item_id=item.pk,
+            quantity=counted, user=self.employee,
+        )
+        return submit_stock_count(stock_count_id=sc.pk, user=self.manager)
+
+    def submitted_adjustment(self, quantity='2'):
+        incident = report_stock_incident(
+            pub_id=self.pub.pk, product_id=self.product.pk,
+            incident_type=StockIncident.IncidentType.BREAKAGE,
+            quantity=quantity, description='Breakage', user=self.employee,
+        )
+        adj = create_adjustment_from_incident(
+            incident_id=incident.pk, user=self.manager,
+        )
+        return submit_stock_adjustment(
+            adjustment_id=adj.pk, user=self.manager,
+        )
+
+    # --- one event per sensitive action ------------------------------
+
+    def test_delivery_receipt_is_audited(self):
+        delivery = self.make_delivery()
+        receive_delivery(delivery_id=delivery.pk, user=self.manager)
+        e = self.event('delivery.received')
+        self.assertEqual(e.actor, self.manager)
+        self.assertEqual(e.pub, self.pub)
+        self.assertEqual(e.object_id, str(delivery.pk))
+        self.assertEqual(e.object_type, 'inventory.delivery')
+        self.assertEqual(e.before['status'], 'DRAFT')
+        self.assertEqual(e.after['status'], 'RECEIVED')
+
+    def test_stock_count_approval_is_audited_with_variances(self):
+        sc = self.submitted_count(counted='8')
+        approve_stock_count(stock_count_id=sc.pk, user=self.owner)
+        e = self.event('stock_count.approved')
+        self.assertEqual(e.actor, self.owner)
+        self.assertEqual(e.before['status'], 'SUBMITTED')
+        variance = e.after['adjusted_items'][0]
+        self.assertEqual(variance['product'], 'Test Beer')
+        self.assertEqual(Decimal(variance['variance']), Decimal('-2'))
+
+    def test_stock_count_return_is_audited_with_reason(self):
+        sc = self.submitted_count()
+        return_stock_count(
+            stock_count_id=sc.pk, user=self.owner, reason='Recount shelf 2',
+        )
+        e = self.event('stock_count.returned')
+        self.assertEqual(e.reason, 'Recount shelf 2')
+        self.assertEqual(e.after['status'], 'RETURNED')
+
+    def test_adjustment_approve_return_cancel_are_audited(self):
+        approved = self.submitted_adjustment()
+        approve_stock_adjustment(adjustment_id=approved.pk, user=self.owner)
+        self.assertEqual(
+            self.event('stock_adjustment.approved').actor, self.owner,
+        )
+
+        returned = self.submitted_adjustment()
+        return_stock_adjustment(
+            adjustment_id=returned.pk, user=self.owner, reason='Wrong qty',
+        )
+        self.assertEqual(
+            self.event('stock_adjustment.returned').reason, 'Wrong qty',
+        )
+
+        cancel_stock_adjustment(
+            adjustment_id=returned.pk, user=self.manager, reason='Duplicate',
+        )
+        e = self.event('stock_adjustment.cancelled')
+        self.assertEqual(e.reason, 'Duplicate')
+        self.assertEqual(e.before['status'], 'RETURNED')
+        self.assertEqual(e.after['status'], 'CANCELLED')
+
+    # --- no event unless the action really happened ------------------
+
+    def test_rejected_actions_leave_no_audit_event(self):
+        delivery = self.make_delivery()
+        with self.assertRaises(ValidationError):
+            receive_delivery(delivery_id=delivery.pk, user=self.employee)
+        sc = self.submitted_count()
+        with self.assertRaises(ValidationError):
+            approve_stock_count(stock_count_id=sc.pk, user=self.manager)
+        with self.assertRaises(ValidationError):
+            return_stock_count(
+                stock_count_id=sc.pk, user=self.owner, reason='',
+            )
+        self.assertFalse(AuditEvent.objects.exists())
+
+    def test_event_is_rolled_back_with_its_action(self):
+        delivery = self.make_delivery()
+        with self.assertRaises(RuntimeError):
+            with transaction.atomic():
+                receive_delivery(delivery_id=delivery.pk, user=self.manager)
+                raise RuntimeError('simulated failure after the action')
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, Delivery.Status.DRAFT)
+        self.assertFalse(AuditEvent.objects.exists())
+        self.assertFalse(StockMovement.objects.exists())
+
+    # --- append-only -------------------------------------------------
+
+    def test_audit_events_cannot_be_changed_or_deleted(self):
+        delivery = self.make_delivery()
+        receive_delivery(delivery_id=delivery.pk, user=self.manager)
+        e = self.event('delivery.received')
+
+        e.reason = 'tampered'
+        with self.assertRaises(AppendOnlyError):
+            e.save()
+        with self.assertRaises(AppendOnlyError):
+            e.delete()
+        with self.assertRaises(AppendOnlyError):
+            AuditEvent.objects.all().update(reason='tampered')
+        with self.assertRaises(AppendOnlyError):
+            AuditEvent.objects.all().delete()
+
+        e.refresh_from_db()
+        self.assertEqual(e.reason, 'BL-9')
+        self.assertEqual(AuditEvent.objects.count(), 1)
+
+
+class AuditOutsideTransactionTests(TransactionTestCase):
+    """TestCase wraps tests in a transaction, so this needs its own class."""
+
+    def test_recording_outside_a_transaction_is_refused(self):
+        pub = Pub.objects.create(name='P')
+        with self.assertRaises(RuntimeError):
+            record_audit_event(pub=pub, actor=None, action='x', obj=pub)
+        self.assertFalse(AuditEvent.objects.exists())

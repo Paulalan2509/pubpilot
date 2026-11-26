@@ -19,6 +19,7 @@ from .models import (
 )
 
 from accounts.models import PubMembership
+from core.audit import record_audit_event
 
 
 from catalog.models import Product
@@ -248,6 +249,19 @@ def receive_delivery(*, delivery_id, user):
             'received_at',
             'updated_at',
         ]
+    )
+
+    record_audit_event(
+        pub=delivery.pub,
+        actor=user,
+        action='delivery.received',
+        obj=delivery,
+        reason=delivery.reference,
+        before={'status': Delivery.Status.DRAFT},
+        after={
+            'status': Delivery.Status.RECEIVED,
+            'items': len(prepared_items),
+        },
     )
 
     return delivery
@@ -666,6 +680,27 @@ def approve_stock_count(*, stock_count_id, user):
         ]
     )
 
+    record_audit_event(
+        pub=stock_count.pub,
+        actor=user,
+        action='stock_count.approved',
+        obj=stock_count,
+        before={'status': StockCount.Status.SUBMITTED},
+        after={
+            'status': StockCount.Status.APPROVED,
+            'adjusted_items': [
+                {
+                    'product': p['item'].product.name,
+                    'expected': p['item'].expected_quantity,
+                    'counted': p['item'].counted_quantity,
+                    'variance': p['variance'],
+                }
+                for p in prepared_adjustments
+                if p['variance'] != 0
+            ],
+        },
+    )
+
     return stock_count
 
 
@@ -722,6 +757,16 @@ def return_stock_count(*, stock_count_id, user, reason):
             'reviewed_by',
             'reviewed_at',
         ]
+    )
+
+    record_audit_event(
+        pub=stock_count.pub,
+        actor=user,
+        action='stock_count.returned',
+        obj=stock_count,
+        reason=reason,
+        before={'status': StockCount.Status.SUBMITTED},
+        after={'status': StockCount.Status.RETURNED},
     )
 
     return stock_count
@@ -1220,6 +1265,15 @@ def approve_stock_adjustment(*, adjustment_id, user):
         ]
     )
 
+    record_audit_event(
+        pub=adjustment.pub,
+        actor=user,
+        action='stock_adjustment.approved',
+        obj=adjustment,
+        before={'status': StockAdjustment.Status.SUBMITTED},
+        after={'status': StockAdjustment.Status.APPROVED},
+    )
+
     return adjustment
 
 
@@ -1279,6 +1333,16 @@ def return_stock_adjustment(*, adjustment_id, user, reason):
         "review_notes",
         "updated_at",
     ])
+
+    record_audit_event(
+        pub=adjustment.pub,
+        actor=user,
+        action='stock_adjustment.returned',
+        obj=adjustment,
+        reason=reason,
+        before={'status': StockAdjustment.Status.SUBMITTED},
+        after={'status': StockAdjustment.Status.RETURNED},
+    )
 
     return adjustment
 
@@ -1340,6 +1404,7 @@ def cancel_stock_adjustment(*, adjustment_id, user, reason):
         )
 
     now = timezone.now()
+    previous_status = adjustment.status
 
     # Record cancellation. Do not create stock movements or change balances.
     adjustment.status = StockAdjustment.Status.CANCELLED
@@ -1397,6 +1462,16 @@ def cancel_stock_adjustment(*, adjustment_id, user, reason):
             'resolution_notes',
             'updated_at',
         ])
+
+    record_audit_event(
+        pub=adjustment.pub,
+        actor=user,
+        action='stock_adjustment.cancelled',
+        obj=adjustment,
+        reason=reason,
+        before={'status': previous_status},
+        after={'status': StockAdjustment.Status.CANCELLED},
+    )
 
     return adjustment
 
