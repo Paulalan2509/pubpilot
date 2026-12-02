@@ -12,6 +12,7 @@ from catalog.models import Category, Product, ProductUnit, Unit
 from core.models import AuditEvent, Pub
 from inventory.models import StockBalance, StockMovement
 from sales.models import Sale, SaleItem
+from sales.payment_services import record_payment
 from sales.services import (
     add_sale_item,
     complete_sale,
@@ -102,6 +103,17 @@ class SalesTestBase(TestCase):
         )
 
     # helpers
+    def pay(self, sale, user=None):
+        """Pay whatever is still owed, in cash. No-op for an empty bill."""
+        sale.refresh_from_db()
+        from sales.services import _net_paid
+        due = sale.total_amount - _net_paid(sale)
+        if due > 0:
+            record_payment(
+                sale_id=sale.pk, user=user or self.employee,
+                method='CASH', amount=due,
+            )
+
     def new_sale(self, user=None, **kw):
         return open_sale(pub_id=self.pub.pk, user=user or self.employee, **kw)
 
@@ -261,6 +273,7 @@ class AddItemTests(SalesTestBase):
     def test_cannot_add_to_a_completed_bill(self):
         sale = self.new_sale()
         self.add(sale)
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
         with self.assertRaises(ValidationError):
             self.add(sale)
@@ -295,6 +308,7 @@ class RemoveItemTests(SalesTestBase):
     def test_cannot_remove_after_completion(self):
         sale = self.new_sale()
         item = self.add(sale)
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
         with self.assertRaises(ValidationError):
             remove_sale_item(item_id=item.pk, user=self.employee)
@@ -319,6 +333,7 @@ class CompleteSaleTests(SalesTestBase):
         for user in (self.employee, self.manager, self.owner):
             sale = self.new_sale(user)
             self.add(sale, qty='2')
+            self.pay(sale)
             complete_sale(sale_id=sale.pk, user=user)
             sale.refresh_from_db()
             self.assertEqual(sale.status, Sale.Status.COMPLETED)
@@ -336,6 +351,7 @@ class CompleteSaleTests(SalesTestBase):
         self.balance.save()
         sale = self.new_sale()
         self.add(sale, self.beer_crate, qty='1')
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
         self.assertEqual(self.stock(), Decimal('6.000'))
         movement = StockMovement.objects.get()
@@ -349,6 +365,7 @@ class CompleteSaleTests(SalesTestBase):
         self.add(sale, qty='5')
         self.add(sale, self.snack_unit, qty='1')
         self.add(sale, self.beer_crate, qty='1')  # 24 > 20 available
+        self.pay(sale)
         with self.assertRaises(ValidationError):
             complete_sale(sale_id=sale.pk, user=self.employee)
         sale.refresh_from_db()
@@ -360,6 +377,7 @@ class CompleteSaleTests(SalesTestBase):
         sale = self.new_sale()
         self.add(sale, qty='12')
         self.add(sale, qty='12')  # 24 total, only 20 in stock
+        self.pay(sale)
         with self.assertRaises(ValidationError):
             complete_sale(sale_id=sale.pk, user=self.employee)
         self.assertEqual(self.stock(), Decimal('20.000'))
@@ -367,6 +385,7 @@ class CompleteSaleTests(SalesTestBase):
     def test_exactly_all_remaining_stock_can_be_sold(self):
         sale = self.new_sale()
         self.add(sale, qty='20')
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
         self.assertEqual(self.stock(), Decimal('0.000'))
 
@@ -374,12 +393,14 @@ class CompleteSaleTests(SalesTestBase):
         self.balance.delete()
         sale = self.new_sale()
         self.add(sale)
+        self.pay(sale)
         with self.assertRaises(ValidationError):
             complete_sale(sale_id=sale.pk, user=self.employee)
 
     def test_untracked_product_creates_no_stock_movement(self):
         sale = self.new_sale()
         self.add(sale, self.snack_unit, qty='4')
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
         self.assertFalse(StockMovement.objects.exists())
         sale.refresh_from_db()
@@ -387,13 +408,16 @@ class CompleteSaleTests(SalesTestBase):
 
     def test_empty_bill_cannot_be_completed(self):
         sale = self.new_sale()
+        self.pay(sale)
         with self.assertRaises(ValidationError):
             complete_sale(sale_id=sale.pk, user=self.employee)
 
     def test_cannot_complete_twice_and_stock_moves_once(self):
         sale = self.new_sale()
         self.add(sale, qty='3')
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
+        self.pay(sale)
         with self.assertRaises(ValidationError):
             complete_sale(sale_id=sale.pk, user=self.manager)
         self.assertEqual(self.stock(), Decimal('17.000'))
@@ -404,6 +428,7 @@ class CompleteSaleTests(SalesTestBase):
         self.add(sale)
         for user in (self.outsider, self.other_owner, self.inactive):
             with self.subTest(user=user.username):
+                self.pay(sale)
                 with self.assertRaises(ValidationError):
                     complete_sale(sale_id=sale.pk, user=user)
         self.assertEqual(self.stock(), Decimal('20.000'))
@@ -418,6 +443,7 @@ class VoidSaleTests(SalesTestBase):
     def completed_sale(self, qty='4'):
         sale = self.new_sale()
         self.add(sale, qty=qty)
+        self.pay(sale)
         return complete_sale(sale_id=sale.pk, user=self.employee)
 
     def test_manager_and_owner_can_void_and_stock_returns(self):
@@ -497,6 +523,7 @@ class VoidSaleTests(SalesTestBase):
     def test_void_of_untracked_sale_creates_no_movement(self):
         sale = self.new_sale()
         self.add(sale, self.snack_unit, qty='2')
+        self.pay(sale)
         complete_sale(sale_id=sale.pk, user=self.employee)
         void_sale(sale_id=sale.pk, user=self.manager, reason='x')
         self.assertFalse(StockMovement.objects.exists())

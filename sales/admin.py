@@ -38,3 +38,42 @@ class SaleAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from .models import Payment, Receipt  # noqa: E402
+
+
+@admin.register(Payment)
+class PaymentAdmin(admin.ModelAdmin):
+    """Payments are financial records: read-only here."""
+
+    list_display = (
+        'created_at', 'pub', 'sale', 'kind', 'method',
+        'amount', 'reference', 'created_by',
+    )
+    list_filter = ('pub', 'kind', 'method')
+    search_fields = ('reference', 'sale__number')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Receipt)
+class ReceiptAdmin(admin.ModelAdmin):
+    list_display = ('number', 'pub', 'sale', 'issued_by', 'issued_at')
+    list_filter = ('pub',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

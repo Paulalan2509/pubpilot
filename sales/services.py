@@ -3,7 +3,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from django.utils import timezone
 
 from accounts.models import PubMembership
@@ -16,7 +16,7 @@ from core.audit import record_audit_event
 from core.models import Pub
 from inventory.models import StockBalance, StockMovement
 
-from .models import Sale, SaleItem
+from .models import Payment, Receipt, Sale, SaleItem
 
 MONEY = Decimal('0.01')
 QUANTITY = Decimal('0.001')
@@ -35,6 +35,20 @@ def _lock_sale(sale_id):
         )
     except Sale.DoesNotExist:
         raise ValidationError('Sale not found.')
+
+
+def _net_paid(sale):
+    """Payments received minus refunds given, for this bill."""
+    rows = (
+        Payment.objects.filter(sale=sale)
+        .values('kind')
+        .annotate(total=Sum('amount'))
+    )
+    totals = {row['kind']: row['total'] for row in rows}
+    return (
+        totals.get(Payment.Kind.PAYMENT, Decimal('0'))
+        - totals.get(Payment.Kind.REFUND, Decimal('0'))
+    )
 
 
 def _recalculate_total(sale):
@@ -83,6 +97,47 @@ def _reversal_movement_key(item):
 
 
 # --------------------------------------------------------------- services
+
+def _refund_all_payments(sale, user, reason):
+    """
+    Refund whatever is still refundable on every payment of this bill,
+    by the same method it was paid with. Used when a paid sale is voided.
+    """
+
+    refunded = []
+
+    for payment in Payment.objects.filter(
+        sale=sale, kind=Payment.Kind.PAYMENT,
+    ).order_by('created_at', 'pk'):
+        already = (
+            payment.refunds.aggregate(t=Sum('amount'))['t']
+            or Decimal('0')
+        )
+        remaining = payment.amount - already
+
+        if remaining <= 0:
+            continue
+
+        Payment.objects.create(
+            pub=sale.pub,
+            sale=sale,
+            kind=Payment.Kind.REFUND,
+            method=payment.method,
+            amount=remaining,
+            amount_received=remaining,
+            change_given=Decimal('0'),
+            reason=f'Void of bill #{sale.number}: {reason}',
+            refunded_payment=payment,
+            created_by=user,
+        )
+
+        refunded.append({
+            'method': payment.method,
+            'amount': remaining,
+        })
+
+    return refunded
+
 
 @transaction.atomic
 def open_sale(
@@ -161,6 +216,12 @@ def add_sale_item(*, sale_id, product_unit_id, quantity, user):
     if sale.status != Sale.Status.OPEN:
         raise ValidationError('Items can only be added to an open bill.')
 
+    if _net_paid(sale) > 0:
+        raise ValidationError(
+            'Items cannot be changed after a payment has been recorded. '
+            'Ask a manager to refund the payment first.'
+        )
+
     try:
         product_unit = (
             ProductUnit.objects
@@ -235,6 +296,12 @@ def remove_sale_item(*, item_id, user):
             'Items can only be removed from an open bill.'
         )
 
+    if _net_paid(sale) > 0:
+        raise ValidationError(
+            'Items cannot be changed after a payment has been recorded. '
+            'Ask a manager to refund the payment first.'
+        )
+
     try:
         item = SaleItem.objects.get(pk=item_id, sale=sale)
     except SaleItem.DoesNotExist:
@@ -289,6 +356,15 @@ def complete_sale(*, sale_id, user):
     if not items:
         raise ValidationError('Cannot complete a bill with no items.')
 
+    total = _recalculate_total(sale)
+    paid = _net_paid(sale)
+
+    if paid != total:
+        raise ValidationError(
+            f'The bill must be paid in full before it is closed '
+            f'({paid} paid of {total}).'
+        )
+
     tracked = [
         item for item in items
         if item.product_unit.product.track_inventory
@@ -342,14 +418,25 @@ def complete_sale(*, sale_id, user):
     for balance in balances.values():
         balance.save(update_fields=['quantity', 'updated_at'])
 
-    _recalculate_total(sale)
-
     sale.status = Sale.Status.COMPLETED
     sale.completed_by = user
     sale.completed_at = timezone.now()
     sale.save(update_fields=[
         'status', 'completed_by', 'completed_at', 'updated_at',
     ])
+
+    # Locking the pub row serialises receipt-number allocation.
+    pub = Pub.objects.select_for_update().get(pk=sale.pub_id)
+    last_receipt = (
+        Receipt.objects.filter(pub=pub).aggregate(n=Max('number'))['n']
+        or 0
+    )
+    Receipt.objects.create(
+        pub=pub,
+        sale=sale,
+        number=last_receipt + 1,
+        issued_by=user,
+    )
 
     return sale
 
@@ -456,6 +543,8 @@ def void_sale(*, sale_id, user, reason):
     for balance in balances.values():
         balance.save(update_fields=['quantity', 'updated_at'])
 
+    refunded = _refund_all_payments(sale, user, reason)
+
     sale.status = Sale.Status.VOIDED
     sale.voided_by = user
     sale.voided_at = timezone.now()
@@ -478,6 +567,7 @@ def void_sale(*, sale_id, user, reason):
         after={
             'status': Sale.Status.VOIDED,
             'stock_returned': restored,
+            'refunded': refunded,
         },
     )
 

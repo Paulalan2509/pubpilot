@@ -3,7 +3,7 @@ import uuid
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 
 class Sale(models.Model):
@@ -221,3 +221,198 @@ class SaleItem(models.Model):
 
     def __str__(self):
         return f'{self.quantity} x {self.product_name}'
+
+
+class Payment(models.Model):
+    """
+    Money received for a bill (PAYMENT) or given back (REFUND).
+
+    Rows are never edited. A mistake is corrected by a refund, which
+    keeps the full history and the audit trail intact.
+    """
+
+    class Kind(models.TextChoices):
+        PAYMENT = 'PAYMENT', 'Paiement'
+        REFUND = 'REFUND', 'Remboursement'
+
+    class Method(models.TextChoices):
+        CASH = 'CASH', 'Espèces'
+        MTN_MOMO = 'MTN_MOMO', 'MTN MoMo'
+        ORANGE_MOMO = 'ORANGE_MOMO', 'Orange Money'
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    pub = models.ForeignKey(
+        'core.Pub',
+        on_delete=models.PROTECT,
+        related_name='payments',
+    )
+
+    sale = models.ForeignKey(
+        Sale,
+        on_delete=models.PROTECT,
+        related_name='payments',
+    )
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    method = models.CharField(max_length=20, choices=Method.choices)
+
+    # The amount counted toward the bill (or given back, for a refund).
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+
+    # What the customer actually handed over, and the change returned.
+    # Mobile money and refunds always have received == amount.
+    amount_received = models.DecimalField(max_digits=14, decimal_places=2)
+    change_given = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0,
+    )
+
+    # Mobile money confirmation code. Required for mobile payments.
+    reference = models.CharField(max_length=100, blank=True)
+
+    # Required for refunds.
+    reason = models.TextField(blank=True)
+
+    refunded_payment = models.ForeignKey(
+        'self',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='refunds',
+    )
+
+    idempotency_key = models.UUIDField(
+        null=True,
+        blank=True,
+        unique=True,
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='recorded_payments',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Payment'
+        verbose_name_plural = 'Payments'
+        ordering = ['created_at']
+
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0),
+                name='payment_amount_positive',
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_received__gte=F('amount')),
+                name='payment_received_covers_amount',
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    change_given=F('amount_received') - F('amount')
+                ),
+                name='payment_change_consistent',
+            ),
+            # Only cash payments can be over-tendered.
+            models.CheckConstraint(
+                condition=(
+                    Q(kind='PAYMENT', method='CASH')
+                    | Q(amount_received=F('amount'))
+                ),
+                name='payment_exact_unless_cash',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind='PAYMENT', refunded_payment__isnull=True)
+                    | (
+                        Q(kind='REFUND', refunded_payment__isnull=False)
+                        & ~Q(reason='')
+                    )
+                ),
+                name='payment_refund_fields_consistent',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind='REFUND')
+                    | Q(method='CASH')
+                    | ~Q(reference='')
+                ),
+                name='payment_mobile_needs_reference',
+            ),
+            # A mobile-money confirmation code can only be used once.
+            models.UniqueConstraint(
+                fields=['pub', 'method', 'reference'],
+                condition=Q(kind='PAYMENT') & ~Q(reference=''),
+                name='unique_payment_reference_per_method',
+            ),
+        ]
+
+        indexes = [
+            models.Index(
+                fields=['sale', 'kind'],
+                name='payment_sale_kind_idx',
+            ),
+            models.Index(
+                fields=['pub', '-created_at'],
+                name='payment_pub_created_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} {self.amount} {self.method}'
+
+
+class Receipt(models.Model):
+    """
+    The receipt number for a paid bill. Numbers are sequential per pub
+    and are never reused, even if the sale is later voided.
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    pub = models.ForeignKey(
+        'core.Pub',
+        on_delete=models.PROTECT,
+        related_name='receipts',
+    )
+
+    sale = models.OneToOneField(
+        Sale,
+        on_delete=models.PROTECT,
+        related_name='receipt',
+    )
+
+    number = models.PositiveIntegerField()
+
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='issued_receipts',
+    )
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Receipt'
+        verbose_name_plural = 'Receipts'
+        ordering = ['-issued_at']
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=['pub', 'number'],
+                name='unique_receipt_number_per_pub',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Receipt #{self.number}'
