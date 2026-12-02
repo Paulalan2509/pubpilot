@@ -1,8 +1,9 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stage 8 (inventory hardening) complete; Stage 9
-> (sales and billing design) is next\
+> **Current checkpoint:** Stages 8 (inventory hardening), 9 (sales) and
+> 10 (payments and receipts) complete; Stage 11 (customers and credit)
+> is next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -159,8 +160,35 @@ control. Keep secrets in environment variables, normally loaded from
 -   `core`
 -   `catalog`
 -   `inventory`
+-   `sales`
 
 Django's built-in applications are also installed.
+
+### Sales and payment rules (confirmed December 2026)
+
+-   Bills may stay open as running tabs. Any active member can open a
+    bill, add items, remove items before payment, record payments and
+    close it. The system records who did each.
+-   Employees always sell at the catalogue price. There is no per-sale
+    price override; the catalogue is the only source of prices.
+-   A completed sale can be voided only by an owner or manager, with a
+    mandatory reason. Voids are visible in the audit trail.
+-   Payment methods: Cash, MTN MoMo and Orange Money. Mobile money
+    requires the transaction reference, which can be used only once per
+    network.
+-   A bill can take several payments. Cash records the amount received
+    and the change given.
+-   A bill must be paid in full before it can be closed. "Close with
+    debt" arrives in Stage 11 for named customers only.
+-   Refunds are by the same method as the original payment, with a
+    reason and the manager's name. Voiding a paid sale refunds every
+    payment automatically.
+-   Every paid bill gets a unique sequential receipt number that is
+    never reused. A plain-text French receipt suitable for WhatsApp
+    exists; printable/PDF receipts come with the screens (Stage 15).
+-   Items cannot be added or removed once money has been taken on an
+    open bill; a manager refunds the payment first. *(Rule proposed by
+    the developer; confirm with the owner.)*
 
 ## 4. Repository structure
 
@@ -188,6 +216,14 @@ pubpilot/
 │   ├── models.py
 │   ├── services.py
 │   ├── tests.py
+│   └── ...
+├── sales/
+│   ├── migrations/
+│   ├── models.py
+│   ├── services.py
+│   ├── payment_services.py
+│   ├── tests.py
+│   ├── test_payments.py
 │   └── ...
 ├── manage.py
 ├── .env                 # local secrets; do not commit
@@ -353,6 +389,53 @@ stock count approved (with per-product variances) and returned, stock
 adjustment approved, returned and cancelled. Returns and cancellations
 store the reason. Rejected actions write no event.
 
+### `sales`
+
+-   `Sale` is a bill. Status is `OPEN`, `COMPLETED` or `VOIDED`. Bill
+    numbers are sequential per pub (`unique_sale_number_per_pub`).
+    `total_amount` is kept equal to the sum of the lines by the
+    services. Database constraints keep the status fields consistent
+    (completed needs a timestamp; voided needs a reason).
+-   `SaleItem` is one line. Product name, unit name, price and
+    conversion factor are copied when the line is added, so catalogue
+    changes never alter an existing bill. `stock_quantity` is the
+    quantity in base stock units.
+-   `Payment` is money received (`PAYMENT`) or given back (`REFUND`).
+    Rows are never edited; corrections are refunds. Cash may be
+    over-tendered (`amount_received`, `change_given`); mobile money and
+    refunds are always exact. Database constraints enforce positive
+    amounts, consistent change, a mobile reference and one use per
+    confirmation code per network.
+-   `Receipt` holds the unique, never-reused receipt number per pub,
+    created when a bill is closed.
+
+#### Sale workflow (`sales/services.py`)
+
+-   `open_sale` -- any active member; locks the pub row to allocate the
+    number; an idempotency key makes retries safe.
+-   `add_sale_item` / `remove_sale_item` -- open bills only, any active
+    member, locked once net payments are above zero. Removals are
+    audited.
+-   `complete_sale` -- any active member; requires net payments equal to
+    the total; checks stock for all lines together under row locks;
+    creates `SALE` movements; issues the receipt number. If anything
+    fails, nothing changes.
+-   `void_sale` -- owner or manager only, reason required; creates
+    `SALE_REVERSAL` movements at the original cost, refunds every
+    payment by its own method, and writes an audit event.
+
+#### Payment workflow (`sales/payment_services.py`)
+
+-   `record_payment` -- any active member; open bills only; cannot
+    exceed the balance due; idempotent.
+-   `refund_payment` -- owner or manager only; reason required; open
+    bills only (completed sales are refunded by voiding); audited.
+-   `build_receipt` / `render_receipt_text` -- receipt data and the
+    French WhatsApp-ready text. Local time uses the pub's timezone.
+
+Sales, payments and receipts are read-only in the admin so that every
+change goes through the services.
+
 ## 6. Current development status
 
 ### Implemented or completed at the last recorded checkpoint
@@ -375,21 +458,24 @@ store the reason. Rejected actions write no event.
     workflow.
 -   [x] Database constraint: stock balance cannot be negative.
 -   [x] Append-only audit trail for sensitive inventory actions.
--   [x] 61 automated tests passing on PostgreSQL (delivery, stock count,
-    incident, adjustment, cross-pub access, ledger consistency, audit
-    trail, balance constraint).
+-   [x] Sales: open bills, items at catalogue price, completion with
+    stock movements, voids with stock reversal and audit trail
+    (Stage 9).
+-   [x] Payments: cash and mobile money, split payments, change,
+    refunds, receipt numbers and a WhatsApp-ready receipt (Stage 10).
+-   [x] 146 automated tests passing on PostgreSQL, including database
+    constraint tests and deliberate-bug checks on the permission and
+    money rules.
 -   [x] Repository on GitHub (private).
 
-### Current stage: Stage 9 --- sales and billing design
+### Current stage: Stage 11 --- customers and credit
 
-Stage 8 is complete. The sales design (`Sale`, `SaleItem`, status
-transitions, stock movement on completion, idempotency) has not been
-started. Agree the business rules in section 7 / Stage 9 before writing
-models.
+Stages 8 to 10 are complete. Stage 11 starts with agreeing the credit
+rules with the owner (section 14) before any model is written.
 
 ### Migration checkpoint
 
-Applied through `inventory 0011` and `core 0002`. Verify the actual
+Applied through `inventory 0011`, `core 0002` and `sales 0002`. Verify the actual
 state with `python manage.py showmigrations` before generating or
 applying further migrations.
 
@@ -424,6 +510,9 @@ and ledger entries agree.
 
 ### Stage 9 --- Sales and billing foundation
 
+**Status: complete** (see sections 2 and 5). Partly-paid and credit
+states are deliberately left to Stage 11.
+
 **Objective:** create sales without compromising stock or financial
 records.
 
@@ -451,6 +540,12 @@ once and reversed with auditable stock reversal; retries do not
 duplicate transactions.
 
 ### Stage 10 --- Payments and receipts
+
+**Status: complete for cash and mobile money recorded by staff.** Not yet
+built: pending/failed mobile-money states (payments are recorded as
+confirmed by staff), tax fields, and printable/PDF receipts (Stage 15).
+Verify Cameroon receipt and fiscal requirements with a local accountant
+before production.
 
 **Objective:** track how money is received independently from what was
 sold.
@@ -757,6 +852,12 @@ closing accuracy after a controlled pilot.
     instead, and check `git status` for `deleted:` lines before
     committing.
 
+10. **Closing a bill needed payment first:** once payments became
+    mandatory, every existing test that closed a bill had to pay first.
+    Mutation checks (temporarily breaking a rule) confirmed the new
+    tests catch an unpaid close, an employee refund, overpayment and a
+    missing refund on void.
+
 When a new setback occurs, record the symptom, root cause, fix, affected
 files/migrations and regression test here.
 
@@ -923,26 +1024,25 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Confirm the Stage 9 business rules with the owner: how bills and
-    tabs are opened and closed, what a void is and who may void, whether
-    prices can be changed at the counter, and how table or customer
-    names are recorded.
-2.  Design `Sale`, `SaleItem` and the sale status transitions on paper
-    (statuses, who may move between them, which stock movements each
-    transition creates) before writing models.
-3.  Decide how a sale reaches stock: one `SALE` movement per sale item on
-    completion, `SALE_REVERSAL` for voids, inside one transaction with
-    row locks and an idempotency key.
+1.  Agree the Stage 11 credit rules with the owner: who may be given
+    credit, credit limits, due dates and what "overdue" means, who may
+    approve a customer, who may waive or write off a debt, and how
+    repayments are recorded.
+2.  Design `Customer`, credit terms and the receivable ledger on paper
+    before writing models.
+3.  Add "close with debt" for named customers only, keeping unpaid
+    amounts distinguishable from revenue.
 4.  Collect verified products, prices, units and opening stock from the
     owner (section 12).
 5.  Keep committing after each tested step; run the full test suite and
     `makemigrations --check` first.
 
-**Do not start screens before the sales services and their tests exist.**
+**Do not start screens before the credit services and their tests
+exist.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-11-26. This document reflects the latest project
+*Last updated: 2026-12-02. This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
