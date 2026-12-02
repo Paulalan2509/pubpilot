@@ -19,6 +19,10 @@ from .models import (
 )
 
 from accounts.models import PubMembership
+from accounts.permissions import (
+    require_active_pub_member as _require_active_pub_member,
+    require_pub_roles as _require_pub_roles,
+)
 from core.audit import record_audit_event
 
 
@@ -1474,47 +1478,3 @@ def cancel_stock_adjustment(*, adjustment_id, user, reason):
     )
 
     return adjustment
-
-
-def _require_pub_roles(*, pub_id, user, allowed_roles):
-    """
-    Require the user to have an active membership in this pub
-    and one of the specified roles.
-    """
-
-    membership = PubMembership.objects.filter(
-        pub_id=pub_id,
-        user=user,
-        is_active=True,
-    ).first()
-
-    if membership is None:
-        raise ValidationError(
-            'You are not an active member of this pub.'
-        )
-
-    if membership.role not in allowed_roles:
-        raise ValidationError(
-            'You do not have permission to perform this action.'
-        )
-
-    return membership
-
-
-def _require_active_pub_member(*, pub_id, user):
-    """
-    Allow any active pub member, regardless of their role.
-    """
-
-    membership = PubMembership.objects.filter(
-        pub_id=pub_id,
-        user=user,
-        is_active=True,
-    ).first()
-
-    if membership is None:
-        raise ValidationError(
-            'You are not an active member of this pub.'
-        )
-
-    return membership
