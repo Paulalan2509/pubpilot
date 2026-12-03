@@ -1,9 +1,9 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stages 8 (inventory hardening), 9 (sales) and
-> 10 (payments and receipts) complete; Stage 11 (customers and credit)
-> is next\
+> **Current checkpoint:** Stages 8 to 11 complete (inventory hardening,
+> sales, payments and receipts, customers and credit); Stage 12
+> (expenses and cash movements) is next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -160,6 +160,7 @@ control. Keep secrets in environment variables, normally loaded from
 -   `core`
 -   `catalog`
 -   `inventory`
+-   `customers`
 -   `sales`
 
 Django's built-in applications are also installed.
@@ -190,6 +191,30 @@ Django's built-in applications are also installed.
     open bill; a manager refunds the payment first. *(Rule proposed by
     the developer; confirm with the owner.)*
 
+### Customer and credit rules (confirmed December 2026)
+
+-   Credit is only for named customers the owner has approved, each with
+    a name and a Cameroon phone number. Nobody unknown can leave with an
+    unpaid bill.
+-   Any active member may register a customer; they start pending with
+    no credit. Only the owner approves a customer, sets or changes the
+    credit limit and due period (14 days by default), and blocks or
+    unblocks a customer.
+-   Only a manager or owner can sell on credit; an employee cannot.
+-   A credit sale is refused if the customer is not approved, has any
+    overdue debt, or the new credit plus what they already owe would
+    exceed their limit. A bill that is part paid puts only the unpaid
+    part on credit.
+-   Any active member can record a repayment (cash, MTN MoMo or Orange
+    Money, same rules as payments including the one-use mobile-money
+    reference). A repayment is not a new sale and creates no revenue.
+    It pays the oldest unpaid credit bill first.
+-   Only the owner can write off a debt, with a mandatory reason, and
+    it is audited.
+-   A credit sale can be voided by a manager or owner with a reason; its
+    debt is cancelled and any repayments already made against it are
+    refunded by their original method.
+
 ## 4. Repository structure
 
 This is the known high-level structure, not a guarantee that every file
@@ -217,13 +242,22 @@ pubpilot/
 │   ├── services.py
 │   ├── tests.py
 │   └── ...
+├── customers/
+│   ├── migrations/
+│   ├── models.py
+│   ├── services.py
+│   ├── tests.py
+│   └── ...
 ├── sales/
 │   ├── migrations/
 │   ├── models.py
 │   ├── services.py
 │   ├── payment_services.py
+│   ├── credit_math.py
+│   ├── credit_services.py
 │   ├── tests.py
 │   ├── test_payments.py
+│   ├── test_credit.py
 │   └── ...
 ├── manage.py
 ├── .env                 # local secrets; do not commit
@@ -389,6 +423,21 @@ stock count approved (with per-product variances) and returned, stock
 adjustment approved, returned and cancelled. Returns and cancellations
 store the reason. Rejected actions write no event.
 
+### `customers`
+
+-   `Customer` has a name and a normalised Cameroon phone number
+    (`+237XXXXXXXXX`, unique per pub), a status (`PENDING`, `APPROVED`,
+    `BLOCKED`), a credit limit and a credit term in days. Database
+    constraints keep the limit non-negative, the term at least one day,
+    and require an approval timestamp for any customer who is not
+    pending.
+-   Services (`customers/services.py`): `register_customer` (any member),
+    `approve_customer`, `set_credit_terms`, `block_customer` and
+    `unblock_customer` (owner only, reasons required, audited), and
+    `find_possible_duplicates` (same name or phone; never merges).
+-   Customers are read-only in the admin so the owner-only rule and the
+    audit trail always apply.
+
 ### `sales`
 
 -   `Sale` is a bill. Status is `OPEN`, `COMPLETED` or `VOIDED`. Bill
@@ -408,6 +457,35 @@ store the reason. Rejected actions write no event.
     confirmation code per network.
 -   `Receipt` holds the unique, never-reused receipt number per pub,
     created when a bill is closed.
+-   `Sale` also carries an optional `customer`, the `credit_amount`
+    (the unpaid part at closing) and the `due_date`. A database
+    constraint requires a customer and due date whenever there is
+    credit.
+-   `Payment.settlement` groups the rows created by one customer
+    repayment that is spread over several credit bills. Only the first
+    row carries the mobile-money reference and idempotency key.
+-   `CreditWriteOff` records a debt the owner forgave on one bill.
+    Never edited or deleted.
+
+#### Credit workflow (`sales/credit_services.py`, `sales/credit_math.py`)
+
+-   A customer's debt is never stored as a number. It is worked out
+    from the bills, payments and write-offs: balance of a credit bill =
+    total - net payments - write-offs. A bill is overdue when its
+    balance is above zero and its due date has passed (in the pub's
+    timezone).
+-   `set_sale_customer` -- any member; open bills only.
+-   `complete_sale_on_credit` -- manager or owner; shares the closing
+    code with `complete_sale` so stock, receipt and audit behave the
+    same; checks approval, overdue debt and limit under a customer lock;
+    writes a `sale.credit_issued` audit event.
+-   `record_repayment` -- any member; applied oldest bill first as
+    payments on those bills; cash change is recorded once on the last
+    row; idempotent.
+-   `write_off_debt` -- owner only; reason required; audited.
+-   `customer_statement` -- limit, amount owed, overdue amount,
+    available credit and the unpaid bills.
+-   Lock order is customer first, then bill, wherever both are locked.
 
 #### Sale workflow (`sales/services.py`)
 
@@ -463,19 +541,24 @@ change goes through the services.
     (Stage 9).
 -   [x] Payments: cash and mobile money, split payments, change,
     refunds, receipt numbers and a WhatsApp-ready receipt (Stage 10).
--   [x] 146 automated tests passing on PostgreSQL, including database
-    constraint tests and deliberate-bug checks on the permission and
-    money rules.
+-   [x] Customers and credit: registration, owner approval and limits,
+    credit sales, overdue blocking, repayments, write-offs and
+    statements (Stage 11).
+-   [x] 210 automated tests passing on PostgreSQL, including database
+    constraint tests and deliberate-bug checks on the permission,
+    money and credit rules.
 -   [x] Repository on GitHub (private).
 
-### Current stage: Stage 11 --- customers and credit
+### Current stage: Stage 12 --- expenses and cash movements
 
-Stages 8 to 10 are complete. Stage 11 starts with agreeing the credit
-rules with the owner (section 14) before any model is written.
+Stages 8 to 11 are complete. Stage 12 starts with agreeing the expense
+and cash-movement rules with the owner (section 14) before any model is
+written.
 
 ### Migration checkpoint
 
-Applied through `inventory 0011`, `core 0002` and `sales 0002`. Verify the actual
+Applied through `inventory 0011`, `core 0002`, `customers 0001` and
+`sales 0003`. Verify the actual
 state with `python manage.py showmigrations` before generating or
 applying further migrations.
 
@@ -567,6 +650,11 @@ payments are not treated as received; receipts show correct totals and
 payment breakdowns.
 
 ### Stage 11 --- Customers and credit
+
+**Status: complete** (see sections 2 and 5). Not yet built: notifying
+the owner of sensitive credit actions (they are in the audit trail;
+notifications arrive in Stage 14), overdue reminders, and phone numbers
+outside Cameroon (only +237 numbers are accepted).
 
 **Objective:** provide controlled customer credit and accurate debt
 tracking.
@@ -858,6 +946,13 @@ closing accuracy after a controlled pilot.
     tests catch an unpaid close, an employee refund, overpayment and a
     missing refund on void.
 
+11. **Repayments spread over several bills vs. one-use mobile-money
+    codes:** a single repayment can settle several credit bills, but a
+    confirmation code may only be used once. Solved by storing the code
+    and idempotency key on the first payment row only, and grouping the
+    rows with `Payment.settlement` (the database constraint allows a
+    blank reference only inside a settlement).
+
 When a new setback occurs, record the symptom, root cause, fix, affected
 files/migrations and regression test here.
 
@@ -1024,25 +1119,27 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Agree the Stage 11 credit rules with the owner: who may be given
-    credit, credit limits, due dates and what "overdue" means, who may
-    approve a customer, who may waive or write off a debt, and how
-    repayments are recorded.
-2.  Design `Customer`, credit terms and the receivable ledger on paper
-    before writing models.
-3.  Add "close with debt" for named customers only, keeping unpaid
-    amounts distinguishable from revenue.
+1.  Agree the Stage 12 rules with the owner: expense categories, who may
+    record and who must approve an expense, how cash and mobile-money
+    movements (float, deposits, withdrawals, corrections) are recorded,
+    and what proof is needed.
+2.  Design `Expense`, expense categories and `CashMovement` on paper
+    before writing models; keep Cash, MTN MoMo and Orange Money
+    balances distinct.
+3.  Make every cash and mobile-money movement traceable to a source
+    (sale payment, repayment, refund, expense or manual movement) so it
+    is counted exactly once.
 4.  Collect verified products, prices, units and opening stock from the
     owner (section 12).
 5.  Keep committing after each tested step; run the full test suite and
     `makemigrations --check` first.
 
-**Do not start screens before the credit services and their tests
-exist.**
+**Do not start screens before the services for expenses and daily
+closing exist.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-02. This document reflects the latest project
+*Last updated: 2026-12-03. This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
