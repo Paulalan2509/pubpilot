@@ -39,6 +39,60 @@ def _parse_amount(value, label='Amount'):
     return amount
 
 
+def _prepare_money(*, pub, method, amount, amount_received, reference):
+    """
+    Validate the money side of a payment or repayment and return
+    (amount, amount_received, reference).
+
+    Cash may be over-tendered. Mobile money must be exact, needs the
+    confirmation code, and the code can only be used once per network.
+    """
+
+    amount = _parse_amount(amount)
+
+    reference = (reference or '').strip().upper()
+
+    if len(reference) > 100:
+        raise ValidationError('The reference is too long.')
+
+    if method == Payment.Method.CASH:
+        if amount_received is None:
+            received = amount
+        else:
+            received = _parse_amount(amount_received, 'Amount received')
+
+        if received < amount:
+            raise ValidationError(
+                'The amount received cannot be less than the payment.'
+            )
+    else:
+        if amount_received is not None and _parse_amount(
+            amount_received, 'Amount received'
+        ) != amount:
+            raise ValidationError(
+                'Mobile money payments must be for the exact amount.'
+            )
+
+        received = amount
+
+        if not reference:
+            raise ValidationError(
+                'The mobile money transaction reference is required.'
+            )
+
+        if Payment.objects.filter(
+            pub=pub,
+            method=method,
+            reference=reference,
+            kind=Payment.Kind.PAYMENT,
+        ).exists():
+            raise ValidationError(
+                'This transaction reference has already been used.'
+            )
+
+    return amount, received, reference
+
+
 @transaction.atomic
 def record_payment(
     *,
@@ -95,45 +149,13 @@ def record_payment(
             f'({balance_due}).'
         )
 
-    reference = (reference or '').strip().upper()
-
-    if len(reference) > 100:
-        raise ValidationError('The reference is too long.')
-
-    if method == Payment.Method.CASH:
-        if amount_received is None:
-            received = amount
-        else:
-            received = _parse_amount(amount_received, 'Amount received')
-
-        if received < amount:
-            raise ValidationError(
-                'The amount received cannot be less than the payment.'
-            )
-    else:
-        if amount_received is not None and _parse_amount(
-            amount_received, 'Amount received'
-        ) != amount:
-            raise ValidationError(
-                'Mobile money payments must be for the exact amount.'
-            )
-
-        received = amount
-
-        if not reference:
-            raise ValidationError(
-                'The mobile money transaction reference is required.'
-            )
-
-        if Payment.objects.filter(
-            pub=sale.pub,
-            method=method,
-            reference=reference,
-            kind=Payment.Kind.PAYMENT,
-        ).exists():
-            raise ValidationError(
-                'This transaction reference has already been used.'
-            )
+    amount, received, reference = _prepare_money(
+        pub=sale.pub,
+        method=method,
+        amount=amount,
+        amount_received=amount_received,
+        reference=reference,
+    )
 
     try:
         with transaction.atomic():
@@ -283,7 +305,11 @@ def build_receipt(*, sale_id, user):
     pub = sale.pub
     issued_local = receipt.issued_at.astimezone(ZoneInfo(pub.timezone))
 
-    payments = list(sale.payments.order_by('created_at', 'pk'))
+    # Later customer repayments are not part of the receipt.
+    payments = list(
+        sale.payments.filter(settlement__isnull=True)
+        .order_by('created_at', 'pk')
+    )
 
     return {
         'pub_name': pub.name,
@@ -310,6 +336,8 @@ def build_receipt(*, sale_id, user):
             for i in sale.items.all()
         ],
         'total': sale.total_amount,
+        'credit_amount': sale.credit_amount,
+        'due_date': sale.due_date,
         'payments': [
             {
                 'kind': p.kind,
@@ -377,6 +405,12 @@ def render_receipt_text(receipt):
 
     if change_total > 0:
         lines.append(f"Monnaie rendue : {_money(change_total)} {cur}")
+
+    if receipt['credit_amount'] > 0:
+        lines.append(
+            f"À crédit : {_money(receipt['credit_amount'])} {cur} "
+            f"(à payer avant le {receipt['due_date'].strftime('%d/%m/%Y')})"
+        )
 
     lines += ['', 'Merci de votre visite !']
 

@@ -44,6 +44,26 @@ class Sale(models.Model):
     table_name = models.CharField(max_length=100, blank=True)
     customer_name = models.CharField(max_length=200, blank=True)
 
+    # Set when a named customer is attached to the bill. Required for
+    # a sale on credit.
+    customer = models.ForeignKey(
+        'customers.Customer',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='sales',
+    )
+
+    # The part of the bill left unpaid at closing (the customer's debt),
+    # and the date it becomes overdue. Zero for a fully paid bill.
+    credit_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+    )
+    due_date = models.DateField(null=True, blank=True)
+
     # Total of all lines, kept in step with the items by the services.
     total_amount = models.DecimalField(
         max_digits=14,
@@ -101,6 +121,20 @@ class Sale(models.Model):
             models.CheckConstraint(
                 condition=Q(total_amount__gte=0),
                 name='sale_total_nonnegative',
+            ),
+            models.CheckConstraint(
+                condition=Q(credit_amount__gte=0),
+                name='sale_credit_nonnegative',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(credit_amount=0)
+                    | (
+                        Q(customer__isnull=False)
+                        & Q(due_date__isnull=False)
+                    )
+                ),
+                name='sale_credit_needs_customer_and_due_date',
             ),
             models.CheckConstraint(
                 condition=(
@@ -285,6 +319,11 @@ class Payment(models.Model):
         related_name='refunds',
     )
 
+    # Groups the rows created by one customer repayment, which may be
+    # spread over several credit bills. Only the first row of a group
+    # carries the mobile-money reference and the idempotency key.
+    settlement = models.UUIDField(null=True, blank=True, db_index=True)
+
     idempotency_key = models.UUIDField(
         null=True,
         blank=True,
@@ -342,6 +381,7 @@ class Payment(models.Model):
                     Q(kind='REFUND')
                     | Q(method='CASH')
                     | ~Q(reference='')
+                    | Q(settlement__isnull=False)
                 ),
                 name='payment_mobile_needs_reference',
             ),
@@ -416,3 +456,64 @@ class Receipt(models.Model):
 
     def __str__(self):
         return f'Receipt #{self.number}'
+
+
+class CreditWriteOff(models.Model):
+    """
+    A debt the owner has chosen to forgive. Never edited or deleted;
+    it reduces what the customer owes on one credit bill.
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    pub = models.ForeignKey(
+        'core.Pub',
+        on_delete=models.PROTECT,
+        related_name='credit_write_offs',
+    )
+
+    customer = models.ForeignKey(
+        'customers.Customer',
+        on_delete=models.PROTECT,
+        related_name='write_offs',
+    )
+
+    sale = models.ForeignKey(
+        Sale,
+        on_delete=models.PROTECT,
+        related_name='write_offs',
+    )
+
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.TextField()
+
+    written_off_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='credit_write_offs',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Credit Write-off'
+        verbose_name_plural = 'Credit Write-offs'
+        ordering = ['-created_at']
+
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0),
+                name='write_off_amount_positive',
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason=''),
+                name='write_off_reason_required',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Write-off {self.amount} on bill #{self.sale.number}'

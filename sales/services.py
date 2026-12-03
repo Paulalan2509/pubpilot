@@ -16,6 +16,8 @@ from core.audit import record_audit_event
 from core.models import Pub
 from inventory.models import StockBalance, StockMovement
 
+from . import credit_math
+from .credit_math import net_paid as _net_paid
 from .models import Payment, Receipt, Sale, SaleItem
 
 MONEY = Decimal('0.01')
@@ -35,20 +37,6 @@ def _lock_sale(sale_id):
         )
     except Sale.DoesNotExist:
         raise ValidationError('Sale not found.')
-
-
-def _net_paid(sale):
-    """Payments received minus refunds given, for this bill."""
-    rows = (
-        Payment.objects.filter(sale=sale)
-        .values('kind')
-        .annotate(total=Sum('amount'))
-    )
-    totals = {row['kind']: row['total'] for row in rows}
-    return (
-        totals.get(Payment.Kind.PAYMENT, Decimal('0'))
-        - totals.get(Payment.Kind.REFUND, Decimal('0'))
-    )
 
 
 def _recalculate_total(sale):
@@ -344,6 +332,16 @@ def complete_sale(*, sale_id, user):
 
     require_active_pub_member(pub_id=sale.pub_id, user=user)
 
+    return _close_sale(sale, user)
+
+
+def _close_sale(sale, user, customer=None):
+    """
+    Close a locked, open bill: check payment (or credit), reduce stock,
+    and issue the receipt number. Called inside a transaction by
+    complete_sale and complete_sale_on_credit.
+    """
+
     if sale.status != Sale.Status.OPEN:
         raise ValidationError('Only an open bill can be completed.')
 
@@ -359,11 +357,21 @@ def complete_sale(*, sale_id, user):
     total = _recalculate_total(sale)
     paid = _net_paid(sale)
 
-    if paid != total:
-        raise ValidationError(
-            f'The bill must be paid in full before it is closed '
-            f'({paid} paid of {total}).'
-        )
+    credit_amount = Decimal('0')
+    due_date = None
+
+    if customer is None:
+        if paid != total:
+            raise ValidationError(
+                f'The bill must be paid in full before it is closed '
+                f'({paid} paid of {total}).'
+            )
+    else:
+        credit_amount = total - paid
+
+        if credit_amount > 0:
+            credit_math.assert_credit_allowed(customer, credit_amount)
+            due_date = credit_math.due_date_for(customer)
 
     tracked = [
         item for item in items
@@ -421,9 +429,20 @@ def complete_sale(*, sale_id, user):
     sale.status = Sale.Status.COMPLETED
     sale.completed_by = user
     sale.completed_at = timezone.now()
-    sale.save(update_fields=[
+    update_fields = [
         'status', 'completed_by', 'completed_at', 'updated_at',
-    ])
+    ]
+
+    if customer is not None:
+        sale.customer = customer
+        sale.customer_name = customer.name
+        sale.credit_amount = credit_amount
+        sale.due_date = due_date
+        update_fields += [
+            'customer', 'customer_name', 'credit_amount', 'due_date',
+        ]
+
+    sale.save(update_fields=update_fields)
 
     # Locking the pub row serialises receipt-number allocation.
     pub = Pub.objects.select_for_update().get(pk=sale.pub_id)
@@ -437,6 +456,20 @@ def complete_sale(*, sale_id, user):
         number=last_receipt + 1,
         issued_by=user,
     )
+
+    if credit_amount > 0:
+        record_audit_event(
+            pub=pub,
+            actor=user,
+            action='sale.credit_issued',
+            obj=sale,
+            after={
+                'customer': customer.name,
+                'customer_id': customer.pk,
+                'credit_amount': credit_amount,
+                'due_date': due_date,
+            },
+        )
 
     return sale
 
@@ -563,6 +596,7 @@ def void_sale(*, sale_id, user, reason):
             'status': Sale.Status.COMPLETED,
             'total_amount': sale.total_amount,
             'completed_by': sale.completed_by_id,
+            'credit_amount': sale.credit_amount,
         },
         after={
             'status': Sale.Status.VOIDED,

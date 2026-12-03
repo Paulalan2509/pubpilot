@@ -77,3 +77,23 @@ class ReceiptAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from .models import CreditWriteOff  # noqa: E402
+
+
+@admin.register(CreditWriteOff)
+class CreditWriteOffAdmin(admin.ModelAdmin):
+    list_display = (
+        'created_at', 'pub', 'customer', 'sale', 'amount', 'written_off_by',
+    )
+    list_filter = ('pub',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
