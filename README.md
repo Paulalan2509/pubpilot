@@ -1,9 +1,9 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stages 8 to 12 complete (inventory hardening,
+> **Current checkpoint:** Stages 8 to 13 complete (inventory hardening,
 > sales, payments and receipts, customers and credit, expenses and cash
-> movements); Stage 13 (daily closing and reconciliation) is next\
+> movements, daily closing); Stage 14 (owner dashboard and notifications) is next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -544,15 +544,44 @@ change goes through the services.
 -   [x] Customers and credit: registration, owner approval and limits,
     credit sales, overdue blocking, repayments, write-offs and
     statements (Stage 11).
--   [x] 267 automated tests passing on PostgreSQL, including database
+-   [x] 292 automated tests passing on PostgreSQL, including database
     constraint tests and deliberate-bug checks on the permission,
     money and credit rules.
 -   [x] Repository on GitHub (private).
 
-### Current stage: Stage 13 --- daily closing and reconciliation
+### Current stage: Stage 14 --- owner dashboard and notifications
 
-Stages 8 to 12 are complete. Stage 13 starts with agreeing the daily
-closing rules with the owner (section 14) before any model is written.
+Stages 8 to 13 are complete. Stage 14 starts with agreeing the
+dashboard and notification rules with the owner (section 14) before any
+query is written.
+
+**Stage 13 rules (in the `finance` app, `closing_services.py`):**
+
+-   A manager or owner closes the day by entering the counted Cash, MTN
+    MoMo and Orange Money amounts. The system shows the expected amount,
+    the counted amount and the difference for each source.
+-   The period runs from the previous closing to now (not midnight to
+    midnight), so a late night is one period. The first closing covers
+    everything so far.
+-   Each source starts from what was actually counted at the last
+    closing, so a shortage is recorded once and does not repeat.
+-   Any difference needs a reason. A difference above 1,000 FCFA
+    (`SMALL_DIFFERENCE`) flags the closing for owner review and writes a
+    `daily_closing.flagged` audit event.
+-   Open bills block closing. Pending expenses and movements do not, but
+    are listed and are not counted until approved; if approved later,
+    they count in the next period.
+-   The figures of the period (sales, credit given, repayments, refunds,
+    expenses by category, movements, pending items) are frozen into the
+    closing. A closing is never edited.
+-   Only the owner can reopen, and only the latest closing, with a
+    reason (audited). A new closing then covers the same period.
+-   `preview_closing()` shows the expected figures without saving.
+-   Known limits: no DRAFT/SUBMITTED/APPROVED workflow (the manager
+    closes directly and the owner reviews flagged closings); stock
+    counts are not part of the closing; a payment saved at the exact
+    moment of closing could fall between two periods (open bills block
+    closing, which makes this unlikely).
 
 **Stage 12 rules (new `finance` app):**
 
@@ -585,7 +614,7 @@ closing rules with the owner (section 14) before any model is written.
 ### Migration checkpoint
 
 Applied through `inventory 0011`, `core 0003`, `customers 0001`,
-`finance 0001` and `sales 0003`. Verify the actual
+`finance 0002` and `sales 0003`. Verify the actual
 state with `python manage.py showmigrations` before generating or
 applying further migrations.
 
@@ -723,6 +752,11 @@ corrections. - Keep Cash, MTN MoMo and Orange Money balances distinct.
 counted exactly once.
 
 ### Stage 13 --- Daily closing and reconciliation
+
+**Status: complete in a simpler form** (see section 6). Closing is done
+directly by a manager or owner with owner review of flagged closings,
+rather than the full DRAFT/SUBMITTED/RETURNED/APPROVED cycle described
+below. Add that cycle later if the owner wants every close approved.
 
 **Objective:** let the manager submit a complete daily close for owner
 review.
@@ -1150,13 +1184,13 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Agree the Stage 13 rules with the owner: who closes the day, how
-    counted cash is compared with the expected balance, what happens to
-    a difference, whether a closed day can be reopened, and how mobile
-    money is checked against the phone statements.
-2.  Design the daily closing record on paper first. It should use
-    `money_position()` for expected balances and never change the
-    records it summarises.
+1.  Agree the Stage 14 rules with the owner: which numbers the owner
+    sees first, which events notify them and how (phone, WhatsApp,
+    email), and what counts as sensitive.
+2.  Define every dashboard metric on paper before writing queries, and
+    reuse the existing derived figures (`money_position`,
+    `customer_position`, closing summaries) so dashboard numbers always
+    reconcile with the records.
 3.  Collect verified products, prices, units and opening stock from the
     owner (section 12).
 4.  Keep committing after each tested step; run the full test suite and
@@ -1167,7 +1201,7 @@ closing exist.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-04. This document reflects the latest project
+*Last updated: 2026-12-04 (Stage 13). This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
