@@ -81,6 +81,13 @@ class PubSetting(models.Model):
         default=False
     )
 
+    # Spending above this needs the owner's approval before it counts.
+    expense_approval_threshold = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=20000,
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True
     )

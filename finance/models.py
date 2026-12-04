@@ -1,0 +1,243 @@
+import uuid
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+
+
+class MoneySource(models.TextChoices):
+    """Where money sits. Must match sales.Payment.Method (tested)."""
+
+    CASH = 'CASH', 'Espèces'
+    MTN_MOMO = 'MTN_MOMO', 'MTN MoMo'
+    ORANGE_MOMO = 'ORANGE_MOMO', 'Orange Money'
+
+
+class Status(models.TextChoices):
+    PENDING = 'PENDING', 'En attente'
+    APPROVED = 'APPROVED', 'Approuvé'
+    REJECTED = 'REJECTED', 'Refusé'
+
+
+class ExpenseCategory(models.Model):
+    pub = models.ForeignKey(
+        'core.Pub', on_delete=models.PROTECT,
+        related_name='expense_categories',
+    )
+    name = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name_plural = 'Expense categories'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['pub', 'name'],
+                name='expense_category_unique_per_pub',
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Expense(models.Model):
+    """
+    Money leaving the pub. Never edited or deleted: a mistake is
+    corrected by a REVERSAL row plus the right expense.
+
+    A pending expense is not counted as spent. The date is set when
+    the expense is approved (the pub's own day), and that is the day
+    the money leaves its source.
+    """
+
+    class Kind(models.TextChoices):
+        EXPENSE = 'EXPENSE', 'Dépense'
+        REVERSAL = 'REVERSAL', 'Annulation'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pub = models.ForeignKey(
+        'core.Pub', on_delete=models.PROTECT, related_name='expenses',
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    category = models.ForeignKey(
+        ExpenseCategory, on_delete=models.PROTECT, related_name='expenses',
+    )
+    source = models.CharField(max_length=20, choices=MoneySource.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    description = models.CharField(max_length=255, blank=True)
+    reference = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices)
+    expense_date = models.DateField(null=True, blank=True)
+
+    reverses = models.OneToOneField(
+        'self', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='reversal',
+    )
+    # Reason for a reversal or a rejection.
+    reason = models.TextField(blank=True)
+
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='recorded_expenses',
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    # Empty when the expense was within the threshold (no approval needed).
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name='decided_expenses',
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    idempotency_key = models.UUIDField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ['-recorded_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name='expense_amount_positive',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind='EXPENSE', reverses__isnull=True)
+                    | Q(kind='REVERSAL', reverses__isnull=False)
+                ),
+                name='expense_kind_matches_reverses',
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind='EXPENSE') | ~Q(description=''),
+                name='expense_needs_description',
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind='REVERSAL') | (
+                    Q(status='APPROVED') & ~Q(reason='')
+                ),
+                name='expense_reversal_approved_with_reason',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='APPROVED') | (
+                    Q(expense_date__isnull=False)
+                    & Q(decided_at__isnull=False)
+                ),
+                name='expense_approved_has_date',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='PENDING') | Q(expense_date__isnull=True),
+                name='expense_pending_has_no_date',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='REJECTED') | (
+                    ~Q(reason='') & Q(approved_by__isnull=False)
+                ),
+                name='expense_rejected_has_reason_and_decider',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} {self.amount} ({self.source})'
+
+
+class CashMovement(models.Model):
+    """
+    Money moving that is not a sale or an expense: opening float,
+    money added or taken out, a bank deposit, or a transfer between
+    sources. Same rules as expenses: never edited, corrected by a
+    reversal, and money going out above the threshold needs the owner.
+    """
+
+    class Kind(models.TextChoices):
+        OPENING_FLOAT = 'OPENING_FLOAT', 'Fond de caisse'
+        MONEY_ADDED = 'MONEY_ADDED', 'Argent ajouté'
+        MONEY_REMOVED = 'MONEY_REMOVED', 'Argent retiré'
+        BANK_DEPOSIT = 'BANK_DEPOSIT', 'Dépôt en banque'
+        TRANSFER = 'TRANSFER', 'Transfert'
+        REVERSAL = 'REVERSAL', 'Annulation'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pub = models.ForeignKey(
+        'core.Pub', on_delete=models.PROTECT, related_name='cash_movements',
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    source = models.CharField(max_length=20, choices=MoneySource.choices)
+    # Only for TRANSFER: where the money goes.
+    destination = models.CharField(
+        max_length=20, choices=MoneySource.choices, blank=True,
+    )
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.TextField()
+    reference = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices)
+    movement_date = models.DateField(null=True, blank=True)
+
+    reverses = models.OneToOneField(
+        'self', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='reversal',
+    )
+    decision_reason = models.TextField(blank=True)
+
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='recorded_cash_movements',
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name='decided_cash_movements',
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    idempotency_key = models.UUIDField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ['-recorded_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name='movement_amount_positive',
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason=''), name='movement_needs_reason',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind='TRANSFER') & ~Q(destination='')
+                    & ~Q(destination=F('source'))
+                ) | (
+                    # A reversal copies the original, destination included.
+                    Q(kind='REVERSAL') & ~Q(destination=F('source'))
+                ) | (
+                    ~Q(kind__in=['TRANSFER', 'REVERSAL'])
+                    & Q(destination='')
+                ),
+                name='movement_destination_only_for_transfer',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind='REVERSAL', reverses__isnull=False)
+                    | (~Q(kind='REVERSAL') & Q(reverses__isnull=True))
+                ),
+                name='movement_kind_matches_reverses',
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind='REVERSAL') | Q(status='APPROVED'),
+                name='movement_reversal_is_approved',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='APPROVED') | (
+                    Q(movement_date__isnull=False)
+                    & Q(decided_at__isnull=False)
+                ),
+                name='movement_approved_has_date',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='PENDING') | Q(movement_date__isnull=True),
+                name='movement_pending_has_no_date',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='REJECTED') | (
+                    ~Q(decision_reason='') & Q(approved_by__isnull=False)
+                ),
+                name='movement_rejected_has_reason_and_decider',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} {self.amount} ({self.source})'
