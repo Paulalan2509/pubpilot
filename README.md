@@ -1,9 +1,9 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stages 8 to 11 complete (inventory hardening,
-> sales, payments and receipts, customers and credit); Stage 12
-> (expenses and cash movements) is next\
+> **Current checkpoint:** Stages 8 to 12 complete (inventory hardening,
+> sales, payments and receipts, customers and credit, expenses and cash
+> movements); Stage 13 (daily closing and reconciliation) is next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -544,21 +544,48 @@ change goes through the services.
 -   [x] Customers and credit: registration, owner approval and limits,
     credit sales, overdue blocking, repayments, write-offs and
     statements (Stage 11).
--   [x] 210 automated tests passing on PostgreSQL, including database
+-   [x] 267 automated tests passing on PostgreSQL, including database
     constraint tests and deliberate-bug checks on the permission,
     money and credit rules.
 -   [x] Repository on GitHub (private).
 
-### Current stage: Stage 12 --- expenses and cash movements
+### Current stage: Stage 13 --- daily closing and reconciliation
 
-Stages 8 to 11 are complete. Stage 12 starts with agreeing the expense
-and cash-movement rules with the owner (section 14) before any model is
-written.
+Stages 8 to 12 are complete. Stage 13 starts with agreeing the daily
+closing rules with the owner (section 14) before any model is written.
+
+**Stage 12 rules (new `finance` app):**
+
+-   Default expense categories (owner can add or deactivate): Salaires,
+    Électricité et eau, Loyer, Transport, Nettoyage et fournitures,
+    Réparations et entretien, Casse et pertes, Autre. Seed with
+    `python manage.py load_initial_expense_categories`.
+-   Only a manager or owner records an expense; an employee cannot.
+-   Each expense has a source (Cash, MTN MoMo or Orange Money), a
+    description and an optional reference. A reference is required above
+    the approval threshold.
+-   The owner sets the approval threshold (`PubSetting`, default
+    20,000 FCFA, changes are audited). At or below it, a manager's
+    expense counts at once. Above it, it is PENDING until the owner
+    approves it, and nothing counts as spent until then. The owner may
+    reject with a reason. An owner's own expense is approved at once.
+-   Nothing is edited or deleted. A mistake is corrected by a REVERSAL
+    plus the right entry (`correct_expense`), with a reason, audited.
+-   `CashMovement` covers opening float, money added or removed, bank
+    deposits and transfers between sources. Money going out above the
+    threshold needs the owner; reversals work as for expenses.
+    *(Rules for these were proposed by the developer, not yet confirmed
+    by the owner.)*
+-   Balances are derived, never stored: `money_position()` gives each
+    source's opening, sales in, refunds out, expenses out, movements and
+    closing for any pub-timezone day or range, and flags negative
+    balances without blocking them. An expense counts on the day it is
+    approved.
 
 ### Migration checkpoint
 
-Applied through `inventory 0011`, `core 0002`, `customers 0001` and
-`sales 0003`. Verify the actual
+Applied through `inventory 0011`, `core 0003`, `customers 0001`,
+`finance 0001` and `sales 0003`. Verify the actual
 state with `python manage.py showmigrations` before generating or
 applying further migrations.
 
@@ -676,6 +703,10 @@ transactions; limits and overdue rules cannot be bypassed by frontend or
 concurrent requests.
 
 ### Stage 12 --- Expenses and cash movements
+
+**Status: complete** (see section 6). Not yet built: photo upload for
+proof (only a reference text is stored), and owner notifications for
+pending approvals (Stage 14).
 
 **Objective:** record operational spending and other till movements.
 
@@ -1119,19 +1150,16 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Agree the Stage 12 rules with the owner: expense categories, who may
-    record and who must approve an expense, how cash and mobile-money
-    movements (float, deposits, withdrawals, corrections) are recorded,
-    and what proof is needed.
-2.  Design `Expense`, expense categories and `CashMovement` on paper
-    before writing models; keep Cash, MTN MoMo and Orange Money
-    balances distinct.
-3.  Make every cash and mobile-money movement traceable to a source
-    (sale payment, repayment, refund, expense or manual movement) so it
-    is counted exactly once.
-4.  Collect verified products, prices, units and opening stock from the
+1.  Agree the Stage 13 rules with the owner: who closes the day, how
+    counted cash is compared with the expected balance, what happens to
+    a difference, whether a closed day can be reopened, and how mobile
+    money is checked against the phone statements.
+2.  Design the daily closing record on paper first. It should use
+    `money_position()` for expected balances and never change the
+    records it summarises.
+3.  Collect verified products, prices, units and opening stock from the
     owner (section 12).
-5.  Keep committing after each tested step; run the full test suite and
+4.  Keep committing after each tested step; run the full test suite and
     `makemigrations --check` first.
 
 **Do not start screens before the services for expenses and daily
@@ -1139,7 +1167,7 @@ closing exist.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-03. This document reflects the latest project
+*Last updated: 2026-12-04. This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
