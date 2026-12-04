@@ -38,3 +38,27 @@ class CashMovementAdmin(ReadOnlyAdmin):
         'status', 'movement_date', 'recorded_by',
     )
     list_filter = ('pub', 'kind', 'status', 'source')
+
+
+from .models import ClosingLine, DailyClosing  # noqa: E402
+
+
+class ClosingLineInline(admin.TabularInline):
+    model = ClosingLine
+    extra = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DailyClosing)
+class DailyClosingAdmin(ReadOnlyAdmin):
+    list_display = (
+        'period_end', 'pub', 'status', 'needs_review', 'closed_by',
+    )
+    list_filter = ('pub', 'status', 'needs_review')
+    inlines = [ClosingLineInline]

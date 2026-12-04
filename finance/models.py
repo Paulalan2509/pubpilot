@@ -241,3 +241,111 @@ class CashMovement(models.Model):
 
     def __str__(self):
         return f'{self.kind} {self.amount} ({self.source})'
+
+
+class DailyClosing(models.Model):
+    """
+    The end-of-day check of the money. It covers everything since the
+    previous closing, compares what the system expects in each source
+    with what was really counted, and records every difference.
+
+    A closing is never edited. The owner can reopen the latest one
+    (with a reason); a new closing then covers the same period.
+    """
+
+    class Status(models.TextChoices):
+        CLOSED = 'CLOSED', 'Clôturé'
+        REOPENED = 'REOPENED', 'Rouvert'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pub = models.ForeignKey(
+        'core.Pub', on_delete=models.PROTECT, related_name='closings',
+    )
+    # Empty for the very first closing of the pub.
+    period_start = models.DateTimeField(null=True, blank=True)
+    period_end = models.DateTimeField()
+
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.CLOSED,
+    )
+    # True when a difference is larger than the allowed small amount.
+    needs_review = models.BooleanField(default=False)
+    # Figures of the period, frozen at closing time (strings in JSON).
+    summary = models.JSONField()
+
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='daily_closings',
+    )
+    closed_at = models.DateTimeField(auto_now_add=True)
+    idempotency_key = models.UUIDField(null=True, blank=True, unique=True)
+
+    reopened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name='reopened_closings',
+    )
+    reopened_at = models.DateTimeField(null=True, blank=True)
+    reopen_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-period_end']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(period_start__isnull=True)
+                    | Q(period_end__gt=F('period_start'))
+                ),
+                name='closing_period_is_forward',
+            ),
+            models.UniqueConstraint(
+                fields=['pub', 'period_end'],
+                condition=Q(status='CLOSED'),
+                name='closing_one_active_per_period_end',
+            ),
+            models.CheckConstraint(
+                condition=~Q(status='REOPENED') | (
+                    Q(reopened_by__isnull=False)
+                    & Q(reopened_at__isnull=False)
+                    & ~Q(reopen_reason='')
+                ),
+                name='closing_reopened_has_who_when_why',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Closing {self.period_end:%Y-%m-%d %H:%M} ({self.status})'
+
+
+class ClosingLine(models.Model):
+    """Expected, counted and difference for one source of one closing."""
+
+    closing = models.ForeignKey(
+        DailyClosing, on_delete=models.PROTECT, related_name='lines',
+    )
+    source = models.CharField(max_length=20, choices=MoneySource.choices)
+    opening = models.DecimalField(max_digits=14, decimal_places=2)
+    expected = models.DecimalField(max_digits=14, decimal_places=2)
+    counted = models.DecimalField(max_digits=14, decimal_places=2)
+    difference = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['source']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['closing', 'source'],
+                name='closing_line_one_per_source',
+            ),
+            models.CheckConstraint(
+                condition=Q(counted__gte=0),
+                name='closing_line_counted_nonnegative',
+            ),
+            models.CheckConstraint(
+                condition=Q(difference=F('counted') - F('expected')),
+                name='closing_line_difference_consistent',
+            ),
+            models.CheckConstraint(
+                condition=Q(difference=0) | ~Q(reason=''),
+                name='closing_line_difference_needs_reason',
+            ),
+        ]

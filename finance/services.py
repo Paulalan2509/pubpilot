@@ -561,9 +561,13 @@ def _movement_effect(row):
     return {row['source']: -sign * amount}
 
 
-def _flows(pub, start=None, end=None):
-    """Money in and out of each source between two dates (inclusive)."""
-    first, last = _day_bounds(pub, start, end)
+def _flows_between(pub, first=None, last=None):
+    """
+    Money in and out of each source between two moments
+    (first inclusive, last exclusive). Expenses and movements count
+    from the moment they were approved; payments from the moment
+    they were recorded.
+    """
     zero = Decimal('0')
     flows = {
         s: {'sales_in': zero, 'refunds_out': zero, 'expenses_out': zero,
@@ -571,29 +575,30 @@ def _flows(pub, start=None, end=None):
         for s in MoneySource.values
     }
 
-    payments = Payment.objects.filter(pub=pub)
-    if first:
-        payments = payments.filter(created_at__gte=first)
-    if last:
-        payments = payments.filter(created_at__lt=last)
+    def window(qs, field):
+        if first:
+            qs = qs.filter(**{f'{field}__gte': first})
+        if last:
+            qs = qs.filter(**{f'{field}__lt': last})
+        return qs
+
+    payments = window(Payment.objects.filter(pub=pub), 'created_at')
     for row in payments.values('method', 'kind').annotate(t=Sum('amount')):
         key = 'sales_in' if row['kind'] == Payment.Kind.PAYMENT else 'refunds_out'
         flows[row['method']][key] += row['t']
 
-    expenses = Expense.objects.filter(pub=pub, status=Status.APPROVED)
-    if start:
-        expenses = expenses.filter(expense_date__gte=start)
-    if end:
-        expenses = expenses.filter(expense_date__lte=end)
+    expenses = window(
+        Expense.objects.filter(pub=pub, status=Status.APPROVED),
+        'decided_at',
+    )
     for row in expenses.values('source', 'kind').annotate(t=Sum('amount')):
         sign = 1 if row['kind'] == Expense.Kind.EXPENSE else -1
         flows[row['source']]['expenses_out'] += sign * row['t']
 
-    movements = CashMovement.objects.filter(pub=pub, status=Status.APPROVED)
-    if start:
-        movements = movements.filter(movement_date__gte=start)
-    if end:
-        movements = movements.filter(movement_date__lte=end)
+    movements = window(
+        CashMovement.objects.filter(pub=pub, status=Status.APPROVED),
+        'decided_at',
+    )
     for row in movements.values(
         'kind', 'source', 'destination', 'amount', 'reverses__kind',
     ):
@@ -601,6 +606,12 @@ def _flows(pub, start=None, end=None):
             flows[source]['movements_net'] += delta
 
     return flows
+
+
+def _flows(pub, start=None, end=None):
+    """Like _flows_between, but for whole days in the pub's timezone."""
+    first, last = _day_bounds(pub, start, end)
+    return _flows_between(pub, first, last)
 
 
 def _net(flow):
