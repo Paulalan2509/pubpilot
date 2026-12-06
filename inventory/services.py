@@ -24,6 +24,9 @@ from accounts.permissions import (
     require_pub_roles as _require_pub_roles,
 )
 from core.audit import record_audit_event
+from core.models import Notification
+from core.notifications import notify_owners
+from .alerts import check_low_stock
 
 
 from catalog.models import Product
@@ -507,6 +510,15 @@ def submit_stock_count(*, stock_count_id, user):
         ]
     )
 
+    notify_owners(
+        pub=stock_count.pub, kind=Notification.Kind.APPROVAL_NEEDED,
+        title='Inventaire à approuver',
+        body=f'Soumis par {user.get_username()}.',
+        dedupe_key=f'count_submitted:{stock_count.pk}:'
+                   f'{stock_count.submitted_at.isoformat()}',
+        obj=stock_count,
+    )
+
     return stock_count
 
 
@@ -704,6 +716,8 @@ def approve_stock_count(*, stock_count_id, user):
             ],
         },
     )
+
+    check_low_stock(stock_count.pub)
 
     return stock_count
 
@@ -1072,6 +1086,15 @@ def submit_stock_adjustment(*, adjustment_id, user):
         ]
     )
 
+    notify_owners(
+        pub=adjustment.pub, kind=Notification.Kind.APPROVAL_NEEDED,
+        title='Ajustement de stock à approuver',
+        body=f'Soumis par {user.get_username()}.',
+        dedupe_key=f'adjustment_submitted:{adjustment.pk}:'
+                   f'{adjustment.submitted_at.isoformat()}',
+        obj=adjustment,
+    )
+
     return adjustment
 
 
@@ -1277,6 +1300,8 @@ def approve_stock_adjustment(*, adjustment_id, user):
         before={'status': StockAdjustment.Status.SUBMITTED},
         after={'status': StockAdjustment.Status.APPROVED},
     )
+
+    check_low_stock(adjustment.pub)
 
     return adjustment
 

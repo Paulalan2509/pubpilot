@@ -23,6 +23,8 @@ from django.db.models import Count, Sum
 from accounts.models import PubMembership
 from accounts.permissions import require_pub_roles
 from core.audit import record_audit_event
+from core.models import Notification, Pub
+from core.notifications import notify_owners
 from sales import credit_math
 from sales.models import Payment, Sale
 
@@ -149,7 +151,6 @@ def _prepare(pub):
 def preview_closing(*, pub_id, user):
     """What closing now would look like, without saving anything."""
     require_pub_roles(pub_id=pub_id, user=user, allowed_roles=MANAGERS)
-    from core.models import Pub
     data = _prepare(Pub.objects.get(pk=pub_id))
     return {
         'period_start': data['first'], 'period_end': data['last'],
@@ -240,6 +241,17 @@ def close_day(*, pub_id, user, counted, reasons=None, idempotency_key=None):
             },
         },
     )
+    if needs_review:
+        big = [
+            f'{s}: {_s(d)}' for s, _, _, d, _ in lines
+            if abs(d) > SMALL_DIFFERENCE
+        ]
+        notify_owners(
+            pub=pub, kind=Notification.Kind.CLOSING,
+            title='Clôture avec écart important',
+            body=' ; '.join(big) + f'. Par {user.get_username()}.',
+            dedupe_key=f'closing_flagged:{closing.pk}', obj=closing,
+        )
     return closing
 
 
@@ -272,6 +284,11 @@ def reopen_closing(*, closing_id, user, reason):
         reason=reason, before={'status': 'CLOSED'},
         after={'status': 'REOPENED'},
     )
+    notify_owners(
+        pub=pub, kind=Notification.Kind.CLOSING,
+        title='Clôture rouverte', body=reason,
+        dedupe_key=f'closing_reopened:{closing.pk}', obj=closing,
+    )
     return closing
 
 
@@ -287,3 +304,26 @@ def closing_sheet(*, closing_id, user):
         'lines': list(closing.lines.all()),
         'summary': closing.summary,
     }
+
+
+@transaction.atomic
+def review_closing(*, closing_id, user):
+    """Owner only: mark a flagged closing as looked at."""
+    closing = DailyClosing.objects.select_for_update().get(pk=closing_id)
+    require_pub_roles(
+        pub_id=closing.pub_id, user=user, allowed_roles=(R.OWNER,),
+    )
+    if not closing.needs_review:
+        raise ValidationError('This closing was not flagged for review.')
+    if closing.reviewed_at is not None:
+        raise ValidationError('This closing has already been reviewed.')
+
+    closing.reviewed_by = user
+    closing.reviewed_at = credit_math.now()
+    closing.save(update_fields=['reviewed_by', 'reviewed_at'])
+
+    record_audit_event(
+        pub=closing.pub, actor=user, action='daily_closing.reviewed',
+        obj=closing, after={'reviewed': True},
+    )
+    return closing

@@ -22,7 +22,8 @@ from django.utils import timezone
 from accounts.models import PubMembership
 from accounts.permissions import require_pub_roles
 from core.audit import record_audit_event
-from core.models import Pub, PubSetting
+from core.models import Notification, Pub, PubSetting
+from core.notifications import notify_owners
 from sales import credit_math
 from sales.models import Payment
 
@@ -268,6 +269,14 @@ def record_expense(
             'reference',
         ),
     )
+    if expense.status == Status.PENDING:
+        notify_owners(
+            pub=pub, kind=Notification.Kind.APPROVAL_NEEDED,
+            title=f'Dépense à approuver : {expense.amount:,.0f} FCFA',
+            body=f'{expense.description} ({expense.source}), '
+                 f'par {user.get_username()}.',
+            dedupe_key=f'expense_pending:{expense.pk}', obj=expense,
+        )
     return expense
 
 
@@ -440,6 +449,14 @@ def record_movement(
             movement, 'kind', 'amount', 'source', 'destination', 'status',
         ),
     )
+    if movement.status == Status.PENDING:
+        notify_owners(
+            pub=pub, kind=Notification.Kind.APPROVAL_NEEDED,
+            title=f'Mouvement à approuver : {movement.amount:,.0f} FCFA',
+            body=f'{movement.get_kind_display()} ({movement.source}), '
+                 f'par {user.get_username()}. Motif : {movement.reason}',
+            dedupe_key=f'movement_pending:{movement.pk}', obj=movement,
+        )
     return movement
 
 

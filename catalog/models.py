@@ -134,6 +134,11 @@ class Product(models.Model):
 
     track_inventory = models.BooleanField(default=True)
 
+    # Alert the owner when stock falls to this level (in stock units).
+    reorder_level = models.DecimalField(
+        max_digits=14, decimal_places=3, null=True, blank=True,
+    )
+
     is_active = models.BooleanField(default=True)
 
     created_by = models.ForeignKey(

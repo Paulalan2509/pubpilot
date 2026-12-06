@@ -195,3 +195,58 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f'{self.action} on {self.object_type} {self.object_id}'
+
+
+class Notification(models.Model):
+    """
+    An in-app alert for one user, shown in an inbox with read/unread.
+
+    Created inside the same transaction as the event it reports. The
+    dedupe_key makes sure a retry or a repeated check never sends the
+    same alert twice to the same person.
+    """
+
+    class Kind(models.TextChoices):
+        APPROVAL_NEEDED = 'APPROVAL_NEEDED', 'À approuver'
+        SENSITIVE_ACTION = 'SENSITIVE_ACTION', 'Action sensible'
+        CLOSING = 'CLOSING', 'Clôture'
+        LOW_STOCK = 'LOW_STOCK', 'Stock bas'
+        OVERDUE_CREDIT = 'OVERDUE_CREDIT', 'Crédit en retard'
+
+    id = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False,
+    )
+    pub = models.ForeignKey(
+        Pub, on_delete=models.PROTECT, related_name='notifications',
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='notifications',
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    title = models.CharField(max_length=200)
+    body = models.TextField(blank=True)
+    object_type = models.CharField(max_length=100, blank=True)
+    object_id = models.CharField(max_length=64, blank=True)
+    dedupe_key = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['recipient', 'read_at', '-created_at']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['recipient', 'dedupe_key'],
+                name='notification_no_duplicates',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(dedupe_key=''),
+                name='notification_needs_dedupe_key',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.kind}: {self.title}'

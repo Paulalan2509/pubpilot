@@ -280,6 +280,13 @@ class DailyClosing(models.Model):
     closed_at = models.DateTimeField(auto_now_add=True)
     idempotency_key = models.UUIDField(null=True, blank=True, unique=True)
 
+    # The owner looks at a flagged closing and marks it reviewed.
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name='reviewed_closings',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
     reopened_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         null=True, blank=True, related_name='reopened_closings',
@@ -309,6 +316,13 @@ class DailyClosing(models.Model):
                     & ~Q(reopen_reason='')
                 ),
                 name='closing_reopened_has_who_when_why',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(reviewed_by__isnull=True, reviewed_at__isnull=True)
+                    | Q(reviewed_by__isnull=False, reviewed_at__isnull=False)
+                ),
+                name='closing_reviewed_has_who_and_when',
             ),
         ]
 

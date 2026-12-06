@@ -13,7 +13,9 @@ from accounts.permissions import (
 )
 from catalog.models import ProductUnit
 from core.audit import record_audit_event
-from core.models import Pub
+from core.models import Notification, Pub
+from core.notifications import notify_owners
+from inventory.alerts import check_low_stock
 from inventory.models import StockBalance, StockMovement
 
 from . import credit_math
@@ -426,6 +428,8 @@ def _close_sale(sale, user, customer=None):
     for balance in balances.values():
         balance.save(update_fields=['quantity', 'updated_at'])
 
+    check_low_stock(sale.pub, list(balances))
+
     sale.status = Sale.Status.COMPLETED
     sale.completed_by = user
     sale.completed_at = timezone.now()
@@ -458,6 +462,12 @@ def _close_sale(sale, user, customer=None):
     )
 
     if credit_amount > 0:
+        notify_owners(
+            pub=pub, kind=Notification.Kind.SENSITIVE_ACTION,
+            title=f'Vente à crédit : {customer.name}',
+            body=f'{credit_amount} FCFA, échéance {due_date}.',
+            dedupe_key=f'credit_issued:{sale.pk}', obj=sale,
+        )
         record_audit_event(
             pub=pub,
             actor=user,
@@ -603,6 +613,13 @@ def void_sale(*, sale_id, user, reason):
             'stock_returned': restored,
             'refunded': refunded,
         },
+    )
+
+    notify_owners(
+        pub=sale.pub, kind=Notification.Kind.SENSITIVE_ACTION,
+        title=f'Vente #{sale.number} annulée',
+        body=f'Par {user.get_username()}. Motif : {reason}',
+        dedupe_key=f'sale_voided:{sale.pk}', obj=sale,
     )
 
     return sale

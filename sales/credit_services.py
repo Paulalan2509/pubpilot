@@ -10,6 +10,8 @@ from accounts.permissions import (
     require_pub_roles,
 )
 from core.audit import record_audit_event
+from core.models import Notification
+from core.notifications import notify_owners
 from customers.models import Customer
 from customers.services import _lock_customer
 
@@ -245,6 +247,13 @@ def write_off_debt(*, sale_id, user, reason, amount=None):
         reason=reason,
         before={'balance': balance, 'customer': customer.name},
         after={'balance': balance - amount, 'written_off': amount},
+    )
+
+    notify_owners(
+        pub=sale.pub, kind=Notification.Kind.SENSITIVE_ACTION,
+        title=f'Dette annulée : {customer.name}',
+        body=f'{amount} FCFA. Motif : {reason}',
+        dedupe_key=f'write_off:{entry.pk}', obj=entry,
     )
 
     return entry

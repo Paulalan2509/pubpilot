@@ -11,6 +11,8 @@ from accounts.permissions import (
     require_pub_roles,
 )
 from core.audit import record_audit_event
+from core.models import Notification
+from core.notifications import notify_owners
 
 from .models import Payment, Receipt, Sale
 from .services import _lock_sale, _net_paid
@@ -264,6 +266,13 @@ def refund_payment(*, payment_id, user, reason, amount=None, reference=''):
             'method': payment.method,
             'refunded': amount,
         },
+    )
+
+    notify_owners(
+        pub=sale.pub, kind=Notification.Kind.SENSITIVE_ACTION,
+        title=f'Remboursement : vente #{sale.number}',
+        body=f'{amount} FCFA par {user.get_username()}. Motif : {reason}',
+        dedupe_key=f'refund:{refund.pk}', obj=refund,
     )
 
     return refund

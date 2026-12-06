@@ -11,7 +11,8 @@ from accounts.permissions import (
     require_pub_roles,
 )
 from core.audit import record_audit_event
-from core.models import Pub
+from core.models import Notification, Pub
+from core.notifications import notify_owners
 
 from .models import Customer
 
@@ -146,13 +147,21 @@ def register_customer(*, pub_id, user, name, phone, notes=''):
 
     try:
         with transaction.atomic():
-            return Customer.objects.create(
+            customer = Customer.objects.create(
                 pub=pub,
                 name=name,
                 phone=phone,
                 notes=(notes or '').strip(),
                 created_by=user,
             )
+            notify_owners(
+                pub=pub, kind=Notification.Kind.APPROVAL_NEEDED,
+                title=f'Client à approuver : {customer.name}',
+                body=f'{customer.phone}, enregistré par '
+                     f'{user.get_username()}.',
+                dedupe_key=f'customer_pending:{customer.pk}', obj=customer,
+            )
+            return customer
     except IntegrityError:
         raise ValidationError(
             'A customer with this phone number already exists.'
