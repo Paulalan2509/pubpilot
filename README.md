@@ -1,9 +1,10 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stages 8 to 13 complete (inventory hardening,
+> **Current checkpoint:** Stages 8 to 14 complete (inventory hardening,
 > sales, payments and receipts, customers and credit, expenses and cash
-> movements, daily closing); Stage 14 (owner dashboard and notifications) is next\
+> movements, daily closing, owner dashboard and notifications); Stage 15
+> (screens and workflows) is next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -544,16 +545,54 @@ change goes through the services.
 -   [x] Customers and credit: registration, owner approval and limits,
     credit sales, overdue blocking, repayments, write-offs and
     statements (Stage 11).
--   [x] 292 automated tests passing on PostgreSQL, including database
+-   [x] 332 automated tests passing on PostgreSQL, including database
     constraint tests and deliberate-bug checks on the permission,
     money and credit rules.
 -   [x] Repository on GitHub (private).
 
-### Current stage: Stage 14 --- owner dashboard and notifications
+### Current stage: Stage 15 --- screens and workflows
 
-Stages 8 to 13 are complete. Stage 14 starts with agreeing the
-dashboard and notification rules with the owner (section 14) before any
-query is written.
+Stages 8 to 14 are complete. Stage 15 starts with agreeing the screens
+and staff workflows with the owner (section 14) before any template is
+written. All business rules live in the services; screens only call them.
+
+**Stage 14 rules (apps `core`, `dashboard`, plus hooks in other apps):**
+
+-   In-app inbox only (`core.Notification`, read/unread). Alerts go to the
+    active owner(s) of the pub, are created in the same transaction as the
+    event, and a dedupe key stops the same alert being sent twice to the
+    same person. WhatsApp, SMS or email can be added later once a
+    provider is chosen.
+-   Alerts: expense or movement waiting for approval; customer waiting
+    for approval; stock count or adjustment submitted; sale voided;
+    refund; credit write-off; credit given; closing flagged or reopened;
+    low stock; overdue credit. Normal sales send nothing. An owner's own
+    expense or movement above the threshold is approved at once and sends
+    no approval alert.
+-   Low stock uses the new optional `Product.reorder_level`: one alert per
+    drop, no repeat until the product has been restocked and drops again.
+    `PubSetting.low_stock_alert_enabled` turns alerts off.
+-   Overdue credit: `python manage.py send_overdue_credit_alerts` (run it
+    nightly). One alert when a debt becomes overdue, then weekly while
+    unpaid; repeat runs send nothing new. Nothing is sent to customers.
+-   `dashboard_summary(range)` ranges: today (since the last closing, or
+    00:00 pub time if none), yesterday, last 7 days, last 30 days, custom
+    (max 366 days). Owner sees everything (sales, payments by method,
+    refunds, credit given, repayments, expenses, expected balances, open
+    bills, credit outstanding and overdue, closing status, voids,
+    sensitive actions, low stock, review count, unread alerts). Manager
+    sees sales, open bills and low stock. Employee sees only own sales.
+    Gross sales exclude voided bills; payments, credit, repayments and
+    refunds are reported separately. Figures are computed from the
+    records on each call, never stored.
+-   `review_queue()` (owner only): pending expenses and movements,
+    flagged closings, submitted stock counts and adjustments, pending
+    customers. Items leave the list once acted on.
+    `review_closing()` marks a flagged closing as reviewed (audited).
+-   Known limits: no push, WhatsApp, SMS or email delivery yet; no
+    "last successful sync" (Stage 16); the dashboard recomputes credit
+    positions per customer, which is fine at pub scale but should be
+    cached if the customer list grows large.
 
 **Stage 13 rules (in the `finance` app, `closing_services.py`):**
 
@@ -613,8 +652,8 @@ query is written.
 
 ### Migration checkpoint
 
-Applied through `inventory 0011`, `core 0003`, `customers 0001`,
-`finance 0002` and `sales 0003`. Verify the actual
+Applied through `inventory 0011`, `core 0004`, `catalog 0002`, `customers 0001`,
+`finance 0003` and `sales 0003`. Verify the actual
 state with `python manage.py showmigrations` before generating or
 applying further migrations.
 
@@ -784,6 +823,10 @@ cash formula:
 discrepancies are visible; approvals and reopenings are audited.
 
 ### Stage 14 --- Owner dashboard, reporting and notifications
+
+**Status: complete** (see section 6). Cash expected comes from the
+closing logic; "counted" appears at closing time. Delivery by WhatsApp,
+SMS or email and the last-sync time are not built yet.
 
 **Objective:** provide operational visibility, especially on the owner's
 phone.
@@ -1184,24 +1227,21 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Agree the Stage 14 rules with the owner: which numbers the owner
-    sees first, which events notify them and how (phone, WhatsApp,
-    email), and what counts as sensitive.
-2.  Define every dashboard metric on paper before writing queries, and
-    reuse the existing derived figures (`money_position`,
-    `customer_position`, closing summaries) so dashboard numbers always
-    reconcile with the records.
+1.  Agree the Stage 15 rules with the owner: which screens come first,
+    which devices and printers are used, the sales flow on a tablet,
+    how staff sign in, and how receipts are printed or shared.
+2.  Sketch each screen on paper before building it. Screens must only
+    call the existing services and never contain business rules.
 3.  Collect verified products, prices, units and opening stock from the
     owner (section 12).
 4.  Keep committing after each tested step; run the full test suite and
     `makemigrations --check` first.
 
-**Do not start screens before the services for expenses and daily
-closing exist.**
+**The services for sales, credit, expenses, closing and the dashboard now exist; screens may start, one workflow at a time.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-04 (Stage 13). This document reflects the latest project
+*Last updated: 2026-12-06 (Stage 14). This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
