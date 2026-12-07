@@ -1,0 +1,36 @@
+{% load static ui %}<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14261f">
+  <title>{% block title %}PubPilot{% endblock %} · PubPilot</title>
+  <link rel="manifest" href="{% url 'web:manifest' %}">
+  <link rel="icon" href="{% static 'web/icon-192.png' %}">
+  <link rel="stylesheet" href="{% static 'web/app.css' %}">
+  <script src="{% static 'web/htmx.min.js' %}" defer></script>
+  <script src="{% static 'web/pos.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+{% if user.is_authenticated %}
+<header class="topbar">
+  <a class="brand" href="{% url 'web:sale_list' %}">PubPilot</a>
+  <div class="who">
+    {% if request.pub %}<span class="pubname">{{ request.pub.name }}</span>{% endif %}
+    <span class="user">{{ user.get_username }}{% if request.membership %}
+      · <span class="chip">{{ request.membership.role|role_label }}</span>{% endif %}</span>
+  </div>
+  <nav class="actions">
+    {% if request.pub %}<a href="{% url 'web:pub_switch' %}">Pub</a>{% endif %}
+    <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}
+      <button class="link" type="submit">Quitter</button>
+    </form>
+  </nav>
+</header>
+{% endif %}
+<main class="page">
+  {% block content %}{% endblock %}
+</main>
+{% block after %}{% endblock %}
+</body>
+</html>

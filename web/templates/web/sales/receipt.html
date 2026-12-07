@@ -1,0 +1,55 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Reçu n°{{ receipt.receipt_number }}{% endblock %}
+{% block content %}
+<p class="noprint"><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
+
+<article class="card receipt">
+  {% if receipt.status == 'VOIDED' %}<div class="alert">Vente annulée{% if sale.void_reason %} : {{ sale.void_reason }}{% endif %}</div>{% endif %}
+  <h1>{{ receipt.pub_name }}</h1>
+  {% if receipt.pub_address %}<p class="muted">{{ receipt.pub_address }}</p>{% endif %}
+  <p>Reçu n°<strong>{{ receipt.receipt_number }}</strong> · {{ receipt.issued_at|date:"d/m/Y H:i" }}
+    {% if receipt.table_name %}<br>Table : {{ receipt.table_name }}{% endif %}
+    {% if receipt.customer_name %}<br>Client : {{ receipt.customer_name }}{% endif %}</p>
+
+  <ul class="lines">
+    {% for item in receipt.items %}
+    <li><span class="what">{{ item.quantity|qty }} × {{ item.name }} <span class="muted">({{ item.unit }})</span></span>
+      <span class="amount">{{ item.line_total|fcfa:receipt.currency }}</span></li>
+    {% endfor %}
+  </ul>
+  <dl class="totals">
+    <div><dt>Total</dt><dd>{{ receipt.total|fcfa:receipt.currency }}</dd></div>
+    {% for p in receipt.payments %}
+    <div><dt>{{ p.method|method_label }}{% if p.kind == 'REFUND' %} (remboursé){% endif %}</dt>
+      <dd>{{ p.amount|fcfa:receipt.currency }}</dd></div>
+    {% if p.change %}<div><dt>Monnaie rendue</dt><dd>{{ p.change|fcfa:receipt.currency }}</dd></div>{% endif %}
+    {% endfor %}
+    {% if receipt.credit_amount %}<div class="due"><dt>À crédit</dt><dd>{{ receipt.credit_amount|fcfa:receipt.currency }}</dd></div>{% endif %}
+  </dl>
+  <p class="muted">Servi par {{ receipt.served_by }}</p>
+</article>
+
+<div class="actions-row noprint">
+  <a class="btn success big" href="{{ whatsapp_url }}" target="_blank" rel="noopener">Partager sur WhatsApp</a>
+  <button class="btn big" type="button" onclick="window.print()">Imprimer</button>
+  <form method="post" action="{% url 'web:sale_new' %}">{% csrf_token %}
+    <button class="btn primary big" type="submit">Nouvelle vente</button>
+  </form>
+</div>
+
+{% if can_void %}
+<details class="card danger noprint">
+  <summary>Annuler cette vente</summary>
+  {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+  <form method="post" action="{% url 'web:sale_void' sale.pk %}"
+        onsubmit="return confirm('Annuler la vente de {{ sale.total_amount|fcfa:receipt.currency }} ? Le stock sera remis et les paiements remboursés.');">
+    {% csrf_token %}
+    <label>Motif (obligatoire)
+      <textarea name="reason" rows="2" required></textarea>
+    </label>
+    <button class="btn danger" type="submit">Annuler la vente</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

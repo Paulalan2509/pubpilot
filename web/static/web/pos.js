@@ -1,0 +1,34 @@
+// Small touch helpers for the payment form. No framework needed.
+(function () {
+  function sync(form) {
+    var checked = form.querySelector('input[name=method]:checked');
+    var method = checked ? checked.value : 'CASH';
+    var cash = method === 'CASH';
+    form.querySelectorAll('.only-cash').forEach(function (el) { el.hidden = !cash; });
+    form.querySelectorAll('.only-momo').forEach(function (el) { el.hidden = cash; });
+    change(form);
+  }
+  function change(form) {
+    var out = form.querySelector('.change');
+    if (!out) return;
+    var amount = parseFloat((form.elements.amount.value || '').replace(',', '.'));
+    var got = parseFloat((form.elements.amount_received.value || '').replace(',', '.'));
+    if (!isNaN(amount) && !isNaN(got) && got > amount) {
+      var diff = Math.round((got - amount) * 100) / 100;
+      out.textContent = 'Monnaie à rendre : ' + diff.toLocaleString('fr-FR') + ' FCFA';
+    } else {
+      out.textContent = '';
+    }
+  }
+  function all() { document.querySelectorAll('form.pay').forEach(sync); }
+  document.addEventListener('change', function (e) {
+    var form = e.target.closest && e.target.closest('form.pay');
+    if (form) sync(form);
+  });
+  document.addEventListener('input', function (e) {
+    var form = e.target.closest && e.target.closest('form.pay');
+    if (form) change(form);
+  });
+  document.addEventListener('htmx:afterSwap', all);
+  document.addEventListener('DOMContentLoaded', all);
+})();

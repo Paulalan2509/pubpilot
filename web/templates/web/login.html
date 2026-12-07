@@ -1,0 +1,22 @@
+{% extends 'web/base.html' %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Connexion</h1>
+  {% if form.errors %}
+  <div class="alert" role="alert">
+    {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+    {% if not form.non_field_errors %}<p>Identifiant ou mot de passe incorrect.</p>{% endif %}
+  </div>
+  {% endif %}
+  <form method="post">{% csrf_token %}
+    <label>Identifiant
+      <input name="username" value="{{ form.username.value|default:'' }}" autocomplete="username" autocapitalize="none" required autofocus>
+    </label>
+    <label>Mot de passe
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn primary big" type="submit">Se connecter</button>
+  </form>
+</section>
+{% endblock %}

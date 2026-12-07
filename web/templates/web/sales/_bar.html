@@ -1,0 +1,8 @@
+{% load ui %}<div id="bar" class="bar"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div>
+    <span class="muted">Total</span>
+    <strong>{{ sale.total_amount|fcfa:currency }}</strong>
+    {% if balance != sale.total_amount %}<span class="muted">· reste {{ balance|fcfa:currency }}</span>{% endif %}
+  </div>
+  <a class="btn primary" href="#bill">Voir la note ({{ items|length }})</a>
+</div>

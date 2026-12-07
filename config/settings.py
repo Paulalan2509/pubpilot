@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     'customers',
     'finance',
     'dashboard',
+    'web',
 
 ]
 
@@ -150,3 +151,8 @@ MAILERS = {
 
 
 AUTH_USER_MODEL = 'accounts.User'
+
+LOGIN_URL = 'web:login'
+LOGIN_REDIRECT_URL = 'web:pub_switch'
+SESSION_COOKIE_AGE = 60 * 60 * 12
+SESSION_SAVE_EVERY_REQUEST = True

@@ -1,0 +1,24 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Choisir le pub{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Choisir le pub</h1>
+  {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+  {% if memberships %}
+  <div class="stack">
+    {% for m in memberships %}
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="pub_id" value="{{ m.pub_id }}">
+      <button class="btn big block" type="submit">
+        <strong>{{ m.pub.name }}</strong>
+        <span class="muted">{{ m.role|role_label }}</span>
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>Votre compte n'a accès à aucun pub pour le moment. Demandez au propriétaire de vous ajouter.</p>
+  {% endif %}
+</section>
+{% endblock %}

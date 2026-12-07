@@ -1,0 +1,63 @@
+{% load ui %}<section id="bill" class="card bill">
+  <h2>Note n°{{ sale.number }}{% if sale.table_name %} · {{ sale.table_name }}{% endif %}</h2>
+
+  {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+
+  {% if items %}
+  <ul class="lines">
+    {% for item in items %}
+    <li>
+      <span class="what"><strong>{{ item.product_name }}</strong>
+        <span class="muted">{{ item.unit_name }} · {{ item.unit_price|fcfa:currency }}</span></span>
+      <span class="qty">× {{ item.quantity|qty }}</span>
+      <span class="amount">{{ item.line_total|fcfa:currency }}</span>
+      {% if paid == 0 %}
+      <form hx-post="{% url 'web:sale_remove_item' sale.pk item.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <button class="icon" type="submit" aria-label="Retirer {{ item.product_name }}">✕</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted empty">Touchez un produit pour l'ajouter.</p>
+  {% endif %}
+
+  <dl class="totals">
+    <div><dt>Total</dt><dd>{{ sale.total_amount|fcfa:currency }}</dd></div>
+    <div><dt>Payé</dt><dd>{{ paid|fcfa:currency }}</dd></div>
+    <div class="due"><dt>Reste à payer</dt><dd>{{ balance|fcfa:currency }}</dd></div>
+  </dl>
+
+  {% if items and balance > 0 %}
+  <form class="pay" hx-post="{% url 'web:sale_pay' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="key" value="{{ pay_key }}">
+    <fieldset class="methods">
+      <legend>Mode de paiement</legend>
+      <label><input type="radio" name="method" value="CASH" {% if form.method == 'CASH' or not form.method %}checked{% endif %}><span>Espèces</span></label>
+      <label><input type="radio" name="method" value="MTN_MOMO" {% if form.method == 'MTN_MOMO' %}checked{% endif %}><span>MTN MoMo</span></label>
+      <label><input type="radio" name="method" value="ORANGE_MOMO" {% if form.method == 'ORANGE_MOMO' %}checked{% endif %}><span>Orange Money</span></label>
+    </fieldset>
+    <label>Montant à encaisser
+      <input name="amount" inputmode="decimal" value="{% if form.amount %}{{ form.amount }}{% else %}{{ balance|plain }}{% endif %}" data-balance="{{ balance|plain }}" required>
+    </label>
+    <label class="only-cash">Argent reçu
+      <input name="amount_received" inputmode="decimal" value="{{ form.amount_received }}" placeholder="Facultatif">
+    </label>
+    <p class="change only-cash" aria-live="polite"></p>
+    <label class="only-momo">Référence de la transaction
+      <input name="reference" value="{{ form.reference }}" autocapitalize="characters" autocomplete="off">
+    </label>
+    <button class="btn primary big block-btn" type="submit">Encaisser</button>
+  </form>
+  {% endif %}
+
+  {% if can_close %}
+  <form hx-post="{% url 'web:sale_complete' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <button class="btn success big block" type="submit">Clôturer la note</button>
+  </form>
+  {% elif items %}
+  <p class="muted hint">Encaissez le solde pour clôturer la note.</p>
+  {% endif %}
+</section>
+{% if oob %}{% include 'web/sales/_bar.html' %}{% endif %}

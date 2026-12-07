@@ -1,0 +1,43 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Ventes{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+
+<section class="card">
+  <h1>Nouvelle vente</h1>
+  <form method="post" action="{% url 'web:sale_new' %}" class="row">{% csrf_token %}
+    <input type="hidden" name="key" value="{{ new_key }}">
+    <input name="table_name" placeholder="Table ou nom (facultatif)" maxlength="100">
+    <button class="btn primary big" type="submit">Ouvrir la note</button>
+  </form>
+</section>
+
+<section>
+  <h2>Notes ouvertes <span class="count">{{ open_sales|length }}</span></h2>
+  {% for sale in open_sales %}
+  <a class="rowcard" href="{% url 'web:sale_detail' sale.pk %}">
+    <span><strong>Note n°{{ sale.number }}</strong>
+      {% if sale.table_name %}· {{ sale.table_name }}{% endif %}
+      <span class="muted">{{ sale.opened_by.get_username }}</span></span>
+    <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
+  </a>
+  {% empty %}
+  <p class="muted empty">Aucune note ouverte.</p>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Dernières ventes</h2>
+  {% for sale in recent %}
+  <a class="rowcard" href="{% url 'web:sale_receipt' sale.pk %}">
+    <span><strong>Note n°{{ sale.number }}</strong>
+      {% if sale.table_name %}· {{ sale.table_name }}{% endif %}
+      <span class="chip {{ sale.status|lower }}">{{ sale.status|status_label }}</span></span>
+    <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
+  </a>
+  {% empty %}
+  <p class="muted empty">Pas encore de vente.</p>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Note n°{{ sale.number }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
+<div class="pos">
+  <section class="tiles" aria-label="Produits">
+    {% for category, units in tiles %}
+    <h2>{{ category }}</h2>
+    <div class="grid">
+      {% for pu in units %}
+      <form hx-post="{% url 'web:sale_add_item' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <input type="hidden" name="product_unit_id" value="{{ pu.pk }}">
+        <input type="hidden" name="quantity" value="1">
+        <button class="tile" type="submit">
+          {% if pu.product.image %}<img src="{{ pu.product.image.url }}" alt="" loading="lazy">{% endif %}
+          <strong>{{ pu.product.name }}</strong>
+          <span class="muted">{{ pu.unit.name_fr }}</span>
+          <span class="price">{{ pu.current_price|fcfa:currency }}</span>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+    {% empty %}
+    <p class="muted empty">Aucun produit à vendre. Ajoutez des produits et des prix au catalogue.</p>
+    {% endfor %}
+  </section>
+  {% include 'web/sales/_panel.html' %}
+</div>
+{% endblock %}
+{% block after %}{% include 'web/sales/_bar.html' %}{% endblock %}
