@@ -20,6 +20,7 @@
       <span class="logo-mark" aria-hidden="true">P</span>
       <span class="logo-text">PubPilot</span>
     </a>
+    {% if request.pub %}<p class="side-pub" title="{{ request.pub.name }}">{{ request.pub.name }}</p>{% endif %}
     {% if request.pub %}
     <nav class="menu">
       <p class="menu-title">Au quotidien</p>
@@ -44,7 +45,7 @@
 
   <div class="main">
     <header class="top">
-      <h1 class="top-title">{% block heading %}PubPilot{% endblock %}</h1>
+      <h1 class="top-title">{% block heading %}PubPilot{% endblock %}{% if request.pub %}<small class="top-pub">{{ request.pub.name }}</small>{% endif %}</h1>
       {% block search %}{% endblock %}
       <div class="top-tools">
         <a class="round-btn" href="{% url 'web:notification_list' %}" aria-label="Notifications{% if request.unread_count %} ({{ request.unread_count }} non lues){% endif %}">

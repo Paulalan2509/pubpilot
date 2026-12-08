@@ -17,6 +17,7 @@
       <div><p class="kpi-label">{% if s.role == 'EMPLOYEE' %}Vos ventes{% else %}Ventes{% endif %}</p>
         <p class="kpi-value">{{ s.sales_total|fcfa:currency }}</p>
         <p class="kpi-note">{{ s.sales_count }} note{{ s.sales_count|pluralize }} payée{{ s.sales_count|pluralize }}</p></div>
+      {% if trend is not None %}<span class="trend {% if trend >= 0 %}up{% else %}down{% endif %}" title="Par rapport à hier">{% if trend >= 0 %}{% icon 'up' 16 %}{% else %}{% icon 'down' 16 %}{% endif %}{{ trend }} %<small>vs hier</small></span>{% endif %}
     </div>
     {% if is_manager_up %}
     <a class="kpi" href="{% url 'web:sale_list' %}">
@@ -43,10 +44,10 @@
     <div class="card-head"><h2>Ventes des 7 derniers jours</h2></div>
     <div class="bars" role="img" aria-label="Ventes par jour sur 7 jours">
       {% for d in series %}
-      <div class="bar-col{% if d.is_today %} today{% endif %}">
-        <span class="bar-val">{{ d.total|short_fcfa }}</span>
+      <div class="bar-col{% if d.is_today %} today{% endif %}" title="{{ d.day|date:'l j F' }} : {{ d.total|fcfa:currency }}">
+        <span class="bar-val">{% if d.total %}{{ d.total|short_fcfa }}{% endif %}</span>
         <span class="bar-fill" style="height: {{ d.pct }}%"></span>
-        <span class="bar-day">{{ d.day|date:"D"|slice:":3" }}</span>
+        <span class="bar-day">{{ d.day|date:"D"|slice:":3" }}<small>{{ d.day|date:"j" }}</small></span>
       </div>
       {% endfor %}
     </div>

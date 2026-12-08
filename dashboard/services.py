@@ -326,3 +326,35 @@ def daily_sales_series(*, pub_id, user, days=7):
             'is_today': day == today,
         })
     return series
+
+
+def today_snapshot(*, pub_id, user):
+    """
+    Light version of the summary for the sales screen, which is open all
+    day: only sales (and open bills for managers/owners). No credit,
+    review queue or closing work.
+    """
+    membership = require_active_pub_member(pub_id=pub_id, user=user)
+    pub = Pub.objects.get(pk=pub_id)
+    first, last, _ = resolve_period(pub, 'today')
+    only = user if membership.role == R.EMPLOYEE else None
+    result = {'role': membership.role}
+    result.update(_sales_figures(pub, first, last, only_user=only))
+    if only is None:
+        result['open_bills'] = Sale.objects.filter(
+            pub=pub, status=Sale.Status.OPEN).count()
+    return result
+
+
+def sales_trend(*, pub_id, user):
+    """Today's sales against the same period yesterday, in percent."""
+    membership = require_active_pub_member(pub_id=pub_id, user=user)
+    pub = Pub.objects.get(pk=pub_id)
+    only = user if membership.role == R.EMPLOYEE else None
+    first, last, _ = resolve_period(pub, 'yesterday')
+    before = _sales_figures(pub, first, last, only_user=only)['sales_total']
+    first, last, _ = resolve_period(pub, 'today')
+    now = _sales_figures(pub, first, last, only_user=only)['sales_total']
+    if not before:
+        return None
+    return round((now - before) / before * 100)

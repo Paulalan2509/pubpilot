@@ -1,21 +1,30 @@
-{% load ui %}<section id="bill" class="card bill">
+{% load ui %}<section id="bill" class="card bill" aria-live="polite">
   <h2 class="bill-head">Note n°{{ sale.number }}{% if sale.table_name %} <span class="muted">· {{ sale.table_name }}</span>{% endif %}</h2>
 
   {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 
   {% if items %}
   <ul class="lines">
-    {% for item in items %}
+    {% for line in lines %}
     <li>
-      <span class="what"><strong>{{ item.product_name }}</strong>
-        <span class="muted">{{ item.unit_name }} · {{ item.unit_price|fcfa:currency }}</span></span>
-      <span class="qty">× {{ item.quantity|qty }}</span>
-      <span class="amount">{{ item.line_total|fcfa:currency }}</span>
+      <span class="what"><strong>{{ line.product_name }}</strong>
+        <span class="muted">{{ line.unit_name }} · {{ line.unit_price|fcfa:currency }}</span></span>
       {% if paid == 0 %}
-      <form hx-post="{% url 'web:sale_remove_item' sale.pk item.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
-        <button class="icon" type="submit" aria-label="Retirer {{ item.product_name }}">{% icon 'close' 16 %}</button>
-      </form>
+      <span class="stepper">
+        <form hx-post="{% url 'web:sale_remove_item' sale.pk line.last_id %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <button class="step" type="submit" aria-label="Retirer {{ line.product_name }}">{% icon 'minus' 16 %}</button>
+        </form>
+        <b class="qty-now">{{ line.quantity|qty }}</b>
+        <form hx-post="{% url 'web:sale_add_item' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="product_unit_id" value="{{ line.product_unit_id }}">
+          <input type="hidden" name="quantity" value="1">
+          <button class="step" type="submit" aria-label="Ajouter un {{ line.product_name }}">{% icon 'plus' 16 %}</button>
+        </form>
+      </span>
+      {% else %}
+      <span class="qty">× {{ line.quantity|qty }}</span>
       {% endif %}
+      <span class="amount">{{ line.line_total|fcfa:currency }}</span>
     </li>
     {% endfor %}
   </ul>

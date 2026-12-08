@@ -21,6 +21,8 @@ from core import notifications as inbox
 from dashboard.services import (
     daily_sales_series,
     dashboard_summary,
+    sales_trend,
+    today_snapshot,
 )
 from sales import credit_math
 from sales.models import Sale, SaleItem
@@ -167,9 +169,7 @@ def sale_list(request):
         )
         .select_related('receipt').order_by('-completed_at', '-opened_at')[:15]
     )
-    today = dashboard_summary(
-        pub_id=request.pub.pk, user=request.user, range_key='today',
-    )
+    today = today_snapshot(pub_id=request.pub.pk, user=request.user)
     return render(request, 'web/sales/list.html', {
         'today': today,
         'open_sales': open_sales,
@@ -210,13 +210,43 @@ def _tiles(pub):
     return list(groups.items())
 
 
+def _group_lines(items):
+    """
+    Show repeated taps of the same product at the same price as one
+    line (x3). The records stay separate, so the audit trail is intact;
+    "minus" removes the most recent one, "plus" adds another.
+    """
+    groups = {}
+    for item in items:
+        key = (item.product_unit_id, item.unit_price)
+        line = groups.get(key)
+        if line is None:
+            groups[key] = {
+                'product_name': item.product_name,
+                'unit_name': item.unit_name,
+                'unit_price': item.unit_price,
+                'product_unit_id': item.product_unit_id,
+                'quantity': item.quantity,
+                'line_total': item.line_total,
+                'last_id': item.pk,
+                'flash': False,
+            }
+        else:
+            line['quantity'] += item.quantity
+            line['line_total'] += item.line_total
+            line['last_id'] = item.pk
+    return list(groups.values())
+
+
 def _sale_context(request, sale, errors=None, oob=False, form=None):
     items = list(sale.items.all())
+    lines = _group_lines(items)
     paid = credit_math.net_paid(sale)
     balance = sale.total_amount - paid
     return {
         'sale': sale,
         'items': items,
+        'lines': lines,
         'paid': paid,
         'balance': balance,
         'can_close': bool(items) and balance == 0,
@@ -418,6 +448,8 @@ def dashboard(request):
     )
     donut = _donut(summary.get('payments_received_by_method') or {})
     return render(request, 'web/dashboard.html', {
+        'trend': sales_trend(pub_id=request.pub.pk, user=request.user)
+        if range_key == 'today' else None,
         's': summary,
         'series': series,
         'donut': donut,

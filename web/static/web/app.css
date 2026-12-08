@@ -352,3 +352,48 @@ button.icon { display: grid; place-items: center; width: 40px; height: 40px; bor
 @media (prefers-reduced-motion: no-preference) {
   .btn, button.tile, .rowcard { transition: transform .12s ease, outline-color .12s ease; }
 }
+
+/* ---------------------------------------------- refinement pass (15c) */
+body { font-feature-settings: "tnum" 1, "cv11" 1; }
+.top-pub { display: block; font-size: .74rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.side-pub { display: none; margin: -6px 4px 6px; font-size: .82rem; color: var(--wine-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1100px) { .side-pub { display: block; } .top-pub { display: none; } }
+
+/* one hero figure per row, the rest share the line below */
+.kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.kpis .kpi.accent { grid-column: 1 / -1; padding: 22px; }
+.kpis .kpi.accent .kpi-value { font-size: 2rem; }
+.kpis .kpi.accent .kpi-ico { width: 60px; height: 60px; }
+.kpis .kpi:not(.accent) { flex-direction: column; align-items: flex-start; gap: 10px; }
+.kpis .kpi:not(.accent) .kpi-ico { width: 44px; height: 44px; }
+.kpi > div { flex: 1; min-width: 0; }
+.trend { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 99px; font-weight: 800; font-size: .9rem; }
+.trend small { font-weight: 600; opacity: .8; margin-left: 2px; }
+.trend.up { background: rgba(31,157,99,.22); color: #5fe0a2; }
+.trend.down { background: rgba(255,138,128,.2); color: #ff9d94; }
+
+/* chart: baseline + faint guides, labels only where there is data */
+.bars { background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%); background-size: 100% calc(100% - 52px); background-repeat: no-repeat; background-position: 0 28px; }
+.bar-day small { display: block; font-weight: 500; opacity: .7; text-align: center; }
+.bar-day { text-align: center; }
+.bar-col:hover .bar-fill { filter: brightness(.94); }
+
+/* selling: grouped lines with a stepper, quick feedback on change */
+.lines li { grid-template-columns: 1fr auto auto; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; background: var(--soft); border-radius: 99px; padding: 3px; }
+.stepper form { margin: 0; }
+.step { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(42,18,32,.12); }
+.step:active { background: var(--gold); }
+.qty-now { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.lines .qty { font-weight: 700; }
+#bill.htmx-request { opacity: .75; transition: opacity .15s; }
+@keyframes flash { from { background: color-mix(in srgb, var(--gold) 40%, transparent); } to { background: transparent; } }
+.lines li.flash { animation: flash .9s ease-out; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .lines li.flash { animation: none; } }
+.tile-form:has(button:active) { transform: scale(.97); }
+
+/* receipt reads like a till ticket */
+.ticket { max-width: 460px; margin-inline: auto; border-radius: 6px 6px 18px 18px; position: relative; border-top: 6px solid var(--gold); }
+.ticket .lines li { border-bottom: 1px dashed var(--line); }
+.ticket + .actions-row { max-width: 460px; margin-inline: auto; }
+.noprint ~ .ticket { margin-top: 0; }

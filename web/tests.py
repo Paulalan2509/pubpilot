@@ -508,3 +508,65 @@ class ShellAndDashboardTests(WebBase):
         self.assertEqual(short_fcfa(21600), '21,6 k')
         self.assertEqual(short_fcfa(900), '900')
         self.assertEqual(short_fcfa(1250000), '1,25 M')
+
+
+class RefinementTests(WebBase):
+
+    def test_repeated_taps_show_as_one_line(self):
+        sale = self.bill(items=3)
+        r = self.login(self.employee).get(self.url('sale_detail', sale))
+        self.assertContains(r, 'class="qty-now">3<', count=1)
+        self.assertEqual(sale.items.count(), 3)   # records stay separate
+
+    def test_minus_removes_one_and_plus_adds_one(self):
+        sale = self.bill(items=2)
+        c = self.login(self.employee)
+        last = sale.items.order_by('added_at').last() if hasattr(
+            sale.items.model, 'added_at') else sale.items.last()
+        self.htmx(c, self.url('sale_remove_item', sale, last.pk))
+        self.assertEqual(sale.items.count(), 1)
+        self.htmx(c, self.url('sale_add_item', sale), {
+            'product_unit_id': self.beer_bottle.pk, 'quantity': '1'})
+        self.assertEqual(sale.items.count(), 2)
+
+    def test_different_prices_stay_on_separate_lines(self):
+        from web.views import _group_lines
+        sale = self.bill(items=2)
+        a, b = list(sale.items.all())
+        b.unit_price = a.unit_price + 100
+        self.assertEqual(len(_group_lines([a, b])), 2)
+        b.unit_price = a.unit_price
+        self.assertEqual(len(_group_lines([a, b])), 1)
+
+    def test_paid_bill_has_no_steppers(self):
+        sale = self.bill(items=2)
+        self.login(self.employee).post(self.url('sale_pay', sale), {
+            'method': 'CASH', 'amount': str(sale.total_amount),
+            'key': str(uuid4())})
+        r = self.login(self.employee).get(self.url('sale_detail', sale))
+        self.assertNotContains(r, 'class="stepper"')
+
+    def test_sales_screen_uses_light_snapshot_and_few_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        c = self.login(self.owner)
+        c.get(reverse('web:sale_list'))
+        with CaptureQueriesContext(connection) as q:
+            r = c.get(reverse('web:sale_list'))
+        self.assertEqual(r.status_code, 200)
+        self.assertLess(len(q), 25)
+
+    def test_snapshot_role_scoping_and_trend(self):
+        from dashboard.services import sales_trend, today_snapshot
+        emp = today_snapshot(pub_id=self.pub.pk, user=self.employee)
+        self.assertNotIn('open_bills', emp)
+        mgr = today_snapshot(pub_id=self.pub.pk, user=self.manager)
+        self.assertIn('open_bills', mgr)
+        self.assertNotIn('credit_outstanding', mgr)
+        self.assertIsNone(sales_trend(pub_id=self.pub.pk, user=self.owner))
+        with self.assertRaises(Exception):
+            today_snapshot(pub_id=self.pub.pk, user=self.outsider)
+
+    def test_shell_names_the_pub(self):
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertContains(r, 'class="side-pub"')

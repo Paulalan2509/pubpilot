@@ -5,7 +5,7 @@
 {% block content %}
 <p class="noprint back"><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
 
-<article class="card receipt">
+<article class="card receipt ticket">
   {% if receipt.status == 'VOIDED' %}<div class="alert">Vente annulée{% if sale.void_reason %} : {{ sale.void_reason }}{% endif %}</div>{% endif %}
   <h1>{{ receipt.pub_name }}</h1>
   {% if receipt.pub_address %}<p class="muted">{{ receipt.pub_address }}</p>{% endif %}

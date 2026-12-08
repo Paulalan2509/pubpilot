@@ -61,3 +61,21 @@
     apply();
   });
 })();
+
+// Briefly highlight the bill line that just changed (the last line whose
+// quantity or total differs from before the swap).
+(function () {
+  var before = {};
+  document.addEventListener('htmx:beforeSwap', function () {
+    before = {};
+    document.querySelectorAll('#bill .lines li').forEach(function (li) {
+      before[li.querySelector('strong').textContent] = li.querySelector('.amount').textContent;
+    });
+  });
+  document.addEventListener('htmx:afterSwap', function () {
+    document.querySelectorAll('#bill .lines li').forEach(function (li) {
+      var name = li.querySelector('strong').textContent;
+      if (before[name] !== li.querySelector('.amount').textContent) li.classList.add('flash');
+    });
+  });
+})();
