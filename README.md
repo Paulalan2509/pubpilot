@@ -1,10 +1,10 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stages 8 to 14 complete (inventory hardening,
-> sales, payments and receipts, customers and credit, expenses and cash
-> movements, daily closing, owner dashboard and notifications); Stage 15
-> (screens and workflows) is next\
+> **Current checkpoint:** Stages 8 to 14 complete (services) and Stage 15
+> screens under way: sign-in, pub switcher, sales, dashboard,
+> notifications inbox, owner settings and setup (15a to 15d). Screens for
+> customers and credit are next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -260,6 +260,17 @@ pubpilot/
 │   ├── test_payments.py
 │   ├── test_credit.py
 │   └── ...
+├── finance/             # expenses, cash movements, daily closing
+├── dashboard/           # role-scoped figures (services only, no models)
+├── web/                 # the screens (Stage 15)
+│   ├── views.py  urls.py  access.py  lockout.py
+│   ├── templatetags/ui.py     # fcfa, icons, badges, brand colours
+│   ├── templates/web/         # base (app shell), auth_base, login,
+│   │                          # pub_switch, dashboard, notifications,
+│   │                          # settings, sales/ (list, detail, panel,
+│   │                          # bar, receipt)
+│   └── static/web/            # app.css, pos.js, htmx.min.js, icons
+├── core/setup_services.py     # pub profile/brand, quick product, team
 ├── manage.py
 ├── .env                 # local secrets; do not commit
 └── README.md
@@ -552,9 +563,56 @@ change goes through the services.
 
 ### Current stage: Stage 15 --- screens and workflows
 
-Stages 8 to 14 are complete. Stage 15 starts with agreeing the screens
-and staff workflows with the owner (section 14) before any template is
-written. All business rules live in the services; screens only call them.
+Stages 8 to 14 are complete. All business rules live in the services;
+screens only call them. Stage 15 is built one workflow at a time.
+
+**Approach (agreed):** Django templates with a little HTMX (vendored in
+`web/static/web/htmx.min.js`), small plain JavaScript (`pos.js`), no
+separate JavaScript app. French UI, tablets and Android phones, a PWA
+manifest. Stage 16 adds a small offline queue for the sales screen only,
+relying on idempotency keys.
+
+**Done so far**
+
+-   **15a** sign-in with lockout (5 failures per username, 5 minutes),
+    pub switcher (session `pub_id`), sales screen: open note, tap
+    products, pay (cash, MTN, Orange), close, receipt with WhatsApp
+    share, void for managers and owners.
+-   **15b** app shell: sidebar on desktop, icon rail on tablets, bottom
+    tabs on phones; top bar with search and notification bell; round
+    product badges; `/tableau-de-bord/` (role-scoped: owner everything,
+    manager sales/open notes/low stock, employee own sales); `/notifications/`
+    inbox with read/unread.
+-   **15c** refinement: repeated taps show as one line with a minus and
+    plus stepper (records stay separate for the audit trail); the sales
+    screen uses the light `today_snapshot` instead of the full summary;
+    "versus yesterday" chip, chart polish, ticket-style receipt.
+-   **15d** deleting notes (`cancel_open_sale`, status `CANCELLED`):
+    empty notes by anyone, notes with items by manager/owner with a
+    reason and an owner notification, never after a payment; per-pub
+    colours (`Pub.brand_accent`, `Pub.brand_dark`, validated for
+    contrast); owner-only **Réglages** page (`/reglages/`): pub
+    details and colours, quick-add product with opening stock and price
+    history, team (add manager/employee, withdraw or restore access);
+    first-steps checklist on the owner's dashboard; static files carry a
+    `?v=` stamp so browsers never keep an old stylesheet.
+
+**Screens still to build, in the agreed order:** customers and credit,
+expenses and cash movements, daily closing, catalogue and deliveries,
+stock counts and incidents. Then Stage 16 (offline).
+
+**Settings edits made by hand (not in the zips):** `config/settings.py`
+adds `'finance'`, `'dashboard'`, `'web'` to `INSTALLED_APPS` and, at the
+end, `LOGIN_URL = 'web:login'`, `LOGIN_REDIRECT_URL = 'web:pub_switch'`,
+`SESSION_COOKIE_AGE = 60*60*12`, `SESSION_SAVE_EVERY_REQUEST = True`;
+`config/urls.py` adds `path('', include('web.urls'))`.
+
+**Known gaps:** service error messages are still English; product photos
+and a pub logo need `MEDIA_URL`/`MEDIA_ROOT` (and static serving in
+production, for example WhiteNoise); settings and quick-add are
+owner-only; products added from the screen are single-unit (crates and
+glasses come with the catalogue screens); no public sign-up (pubs are
+created by the operator); `allow_negative_stock` is not yet honoured.
 
 **Stage 14 rules (apps `core`, `dashboard`, plus hooks in other apps):**
 
@@ -1061,6 +1119,16 @@ closing accuracy after a controlled pilot.
     rows with `Payment.settlement` (the database constraint allows a
     blank reference only inside a settlement).
 
+12. **New HTML with an old stylesheet:** after an update the browser kept
+    the cached `app.css`, so the plus/minus stepper stacked vertically
+    and the pub name sat beside the page title. Fix: `{% static_v %}`
+    adds `?v=<file time>` to the stylesheet and scripts. After a
+    front-end update, press Ctrl+Shift+R once.
+
+13. **Payment-method colours on the wrong button:** `nth-child` counted
+    the fieldset `legend`, so Cash took MTN's colour. Use
+    `nth-of-type` on the labels.
+
 When a new setback occurs, record the symptom, root cause, fix, affected
 files/migrations and regression test here.
 
@@ -1227,21 +1295,21 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Agree the Stage 15 rules with the owner: which screens come first,
-    which devices and printers are used, the sales flow on a tablet,
-    how staff sign in, and how receipts are printed or shared.
-2.  Sketch each screen on paper before building it. Screens must only
-    call the existing services and never contain business rules.
-3.  Collect verified products, prices, units and opening stock from the
-    owner (section 12).
-4.  Keep committing after each tested step; run the full test suite and
-    `makemigrations --check` first.
+1.  Agree the rules for the customers and credit screens (who registers
+    customers, how credit is requested and approved on a tablet, how
+    repayments and statements are shown), then build them.
+2.  Continue with expenses and cash movements, daily closing, catalogue
+    and deliveries, stock counts and incidents.
+3.  Enter the real products, prices and opening stock through
+    Réglages (section 12 lists what is still to collect).
+4.  Keep committing after each tested step; run the full test suite
+    (about five minutes) and `makemigrations --check` first.
 
-**The services for sales, credit, expenses, closing and the dashboard now exist; screens may start, one workflow at a time.**
+**Screens only call the existing services and never contain business rules.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-06 (Stage 14). This document reflects the latest project
+*Last updated: 2026-12-08 (Stage 15d). This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
