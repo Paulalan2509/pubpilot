@@ -1,43 +1,79 @@
 {% extends 'web/base.html' %}
 {% load ui %}
 {% block title %}Ventes{% endblock %}
+{% block heading %}Ventes{% endblock %}
+{% block search %}
+<label class="search"><span class="sr">Chercher une note</span>{% icon 'search' 18 %}
+  <input type="search" placeholder="Chercher une note ou une table" data-filter=".rowcard" autocomplete="off">
+</label>
+{% endblock %}
 {% block content %}
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 
-<section class="card">
-  <h1>Nouvelle vente</h1>
-  <form method="post" action="{% url 'web:sale_new' %}" class="row">{% csrf_token %}
-    <input type="hidden" name="key" value="{{ new_key }}">
-    <input name="table_name" placeholder="Table ou nom (facultatif)" maxlength="100">
-    <button class="btn primary big" type="submit">Ouvrir la note</button>
-  </form>
-</section>
+<div class="split">
+<div class="col">
+  <section class="card hero" id="nouvelle">
+    <div>
+      <h2>Nouvelle vente</h2>
+      <p class="muted">Donnez une table ou un nom pour retrouver la note.</p>
+    </div>
+    <form method="post" action="{% url 'web:sale_new' %}" class="row">{% csrf_token %}
+      <input type="hidden" name="key" value="{{ new_key }}">
+      <input name="table_name" placeholder="Table ou nom (facultatif)" maxlength="100">
+      <button class="btn primary big" type="submit">{% icon 'plus' 20 %}Ouvrir la note</button>
+    </form>
+  </section>
 
-<section>
-  <h2>Notes ouvertes <span class="count">{{ open_sales|length }}</span></h2>
-  {% for sale in open_sales %}
-  <a class="rowcard" href="{% url 'web:sale_detail' sale.pk %}">
-    <span><strong>Note n°{{ sale.number }}</strong>
-      {% if sale.table_name %}· {{ sale.table_name }}{% endif %}
-      <span class="muted">{{ sale.opened_by.get_username }}</span></span>
-    <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
-  </a>
-  {% empty %}
-  <p class="muted empty">Aucune note ouverte.</p>
-  {% endfor %}
-</section>
+  <section>
+    <h2 class="sec">Notes ouvertes <span class="count">{{ open_sales|length }}</span></h2>
+    <div class="cards">
+    {% for sale in open_sales %}
+    <a class="rowcard" href="{% url 'web:sale_detail' sale.pk %}" data-search="{{ sale.number }} {{ sale.table_name }}">
+      <span class="dot t{{ sale.table_name|default:sale.number|badge_tone }}">{% if sale.table_name %}{{ sale.table_name|initials }}{% else %}{{ sale.number }}{% endif %}</span>
+      <span class="rc-text"><strong>Note n°{{ sale.number }}</strong>
+        <span class="muted">{% if sale.table_name %}{{ sale.table_name }} · {% endif %}{{ sale.opened_by.get_username }}</span></span>
+      <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
+    </a>
+    {% empty %}
+    <p class="empty">Aucune note ouverte. Ouvrez-en une pour commencer à servir.</p>
+    {% endfor %}
+    </div>
+  </section>
 
-<section>
-  <h2>Dernières ventes</h2>
-  {% for sale in recent %}
-  <a class="rowcard" href="{% url 'web:sale_receipt' sale.pk %}">
-    <span><strong>Note n°{{ sale.number }}</strong>
-      {% if sale.table_name %}· {{ sale.table_name }}{% endif %}
-      <span class="chip {{ sale.status|lower }}">{{ sale.status|status_label }}</span></span>
-    <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
-  </a>
-  {% empty %}
-  <p class="muted empty">Pas encore de vente.</p>
-  {% endfor %}
-</section>
+  <section>
+    <h2 class="sec">Dernières ventes</h2>
+    <div class="cards">
+    {% for sale in recent %}
+    <a class="rowcard" href="{% url 'web:sale_receipt' sale.pk %}" data-search="{{ sale.number }} {{ sale.table_name }}">
+      <span class="dot ghost">{% if sale.status == 'VOIDED' %}{% icon 'close' 18 %}{% else %}{% icon 'check' 18 %}{% endif %}</span>
+      <span class="rc-text"><strong>Note n°{{ sale.number }}</strong>
+        <span class="muted">{% if sale.table_name %}{{ sale.table_name }} · {% endif %}<span class="chip {{ sale.status|lower }}">{{ sale.status|status_label }}</span></span></span>
+      <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
+    </a>
+    {% empty %}
+    <p class="empty">Pas encore de vente.</p>
+    {% endfor %}
+    </div>
+  </section>
+</div>
+
+<aside class="rail" aria-label="Chiffres du jour">
+  <div class="kpi accent">
+    <span class="kpi-ico">{% icon 'trend' 22 %}</span>
+    <div><p class="kpi-label">{% if today.role == 'EMPLOYEE' %}Vos ventes{% else %}Ventes{% endif %} du jour</p>
+      <p class="kpi-value">{{ today.sales_total|fcfa:request.pub.currency }}</p></div>
+  </div>
+  <div class="kpi">
+    <span class="kpi-ico blue">{% icon 'receipt' 22 %}</span>
+    <div><p class="kpi-label">Notes payées</p><p class="kpi-value">{{ today.sales_count }}</p></div>
+  </div>
+  {% if today.open_bills is not None %}
+  <div class="kpi">
+    <span class="kpi-ico amber">{% icon 'clock' 22 %}</span>
+    <div><p class="kpi-label">Notes ouvertes</p><p class="kpi-value">{{ today.open_bills }}</p></div>
+  </div>
+  {% endif %}
+  <a class="rail-link" href="{% url 'web:dashboard' %}">Voir le tableau de bord</a>
+</aside>
+</div>
 {% endblock %}

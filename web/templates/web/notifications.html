@@ -1,0 +1,33 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Notifications{% endblock %}
+{% block heading %}Notifications{% endblock %}
+{% block content %}
+<div class="inbox-head">
+  <p class="muted">{% if unread %}{{ unread }} non lue{{ unread|pluralize }}{% else %}Tout est lu.{% endif %}</p>
+  {% if unread %}
+  <form method="post" action="{% url 'web:notification_read_all' %}">{% csrf_token %}
+    <button class="btn" type="submit">{% icon 'check' 18 %}Tout marquer comme lu</button>
+  </form>
+  {% endif %}
+</div>
+<div class="cards inbox">
+  {% for n in notes %}
+  <article class="note{% if not n.read_at %} unread{% endif %}">
+    <span class="dot sm kind-{{ n.kind|lower }}">{% if n.kind == 'LOW_STOCK' %}{% icon 'box' 18 %}{% elif n.kind == 'OVERDUE_CREDIT' %}{% icon 'users' 18 %}{% elif n.kind == 'CLOSING' %}{% icon 'lock' 18 %}{% elif n.kind == 'APPROVAL_NEEDED' %}{% icon 'wallet' 18 %}{% else %}{% icon 'alert' 18 %}{% endif %}</span>
+    <div class="note-text">
+      <strong>{{ n.title }}</strong>
+      {% if n.body %}<p>{{ n.body }}</p>{% endif %}
+      <span class="muted">{{ n.get_kind_display }} · il y a {{ n.created_at|timesince }}</span>
+    </div>
+    {% if not n.read_at %}
+    <form method="post" action="{% url 'web:notification_read' n.pk %}">{% csrf_token %}
+      <button class="round-btn" type="submit" aria-label="Marquer comme lue">{% icon 'check' 18 %}</button>
+    </form>
+    {% endif %}
+  </article>
+  {% empty %}
+  <p class="empty">Aucune notification. Les alertes de stock, de crédit et de clôture arriveront ici.</p>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,5 +1,5 @@
 {% load ui %}<section id="bill" class="card bill">
-  <h2>Note n°{{ sale.number }}{% if sale.table_name %} · {{ sale.table_name }}{% endif %}</h2>
+  <h2 class="bill-head">Note n°{{ sale.number }}{% if sale.table_name %} <span class="muted">· {{ sale.table_name }}</span>{% endif %}</h2>
 
   {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 
@@ -13,14 +13,14 @@
       <span class="amount">{{ item.line_total|fcfa:currency }}</span>
       {% if paid == 0 %}
       <form hx-post="{% url 'web:sale_remove_item' sale.pk item.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
-        <button class="icon" type="submit" aria-label="Retirer {{ item.product_name }}">✕</button>
+        <button class="icon" type="submit" aria-label="Retirer {{ item.product_name }}">{% icon 'close' 16 %}</button>
       </form>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted empty">Touchez un produit pour l'ajouter.</p>
+  <p class="empty">Touchez un produit pour l'ajouter.</p>
   {% endif %}
 
   <dl class="totals">
@@ -48,13 +48,13 @@
     <label class="only-momo">Référence de la transaction
       <input name="reference" value="{{ form.reference }}" autocapitalize="characters" autocomplete="off">
     </label>
-    <button class="btn primary big block-btn" type="submit">Encaisser</button>
+    <button class="btn primary big wide" type="submit">Encaisser</button>
   </form>
   {% endif %}
 
   {% if can_close %}
   <form hx-post="{% url 'web:sale_complete' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
-    <button class="btn success big block" type="submit">Clôturer la note</button>
+    <button class="btn success big wide" type="submit">Clôturer la note</button>
   </form>
   {% elif items %}
   <p class="muted hint">Encaissez le solde pour clôturer la note.</p>

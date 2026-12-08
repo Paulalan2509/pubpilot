@@ -1,8 +1,9 @@
 {% extends 'web/base.html' %}
 {% load ui %}
 {% block title %}Reçu n°{{ receipt.receipt_number }}{% endblock %}
+{% block heading %}Reçu{% endblock %}
 {% block content %}
-<p class="noprint"><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
+<p class="noprint back"><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
 
 <article class="card receipt">
   {% if receipt.status == 'VOIDED' %}<div class="alert">Vente annulée{% if sale.void_reason %} : {{ sale.void_reason }}{% endif %}</div>{% endif %}

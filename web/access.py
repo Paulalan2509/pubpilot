@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
 
 from accounts.models import PubMembership
+from core.models import Notification
 
 R = PubMembership.Role
 
@@ -31,6 +32,10 @@ def pub_required(view):
             return redirect('web:pub_switch')
         request.membership = membership
         request.pub = membership.pub
+        request.unread_count = Notification.objects.filter(
+            pub_id=membership.pub_id, recipient=request.user,
+            read_at__isnull=True,
+        ).count()
         return view(request, *args, **kwargs)
 
     return wrapper

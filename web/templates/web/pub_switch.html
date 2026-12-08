@@ -1,24 +1,27 @@
-{% extends 'web/base.html' %}
+{% extends 'web/auth_base.html' %}
 {% load ui %}
 {% block title %}Choisir le pub{% endblock %}
 {% block content %}
-<section class="card narrow">
-  <h1>Choisir le pub</h1>
-  {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
-  {% if memberships %}
-  <div class="stack">
-    {% for m in memberships %}
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="pub_id" value="{{ m.pub_id }}">
-      <button class="btn big block" type="submit">
-        <strong>{{ m.pub.name }}</strong>
-        <span class="muted">{{ m.role|role_label }}</span>
-      </button>
-    </form>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p>Votre compte n'a accès à aucun pub pour le moment. Demandez au propriétaire de vous ajouter.</p>
-  {% endif %}
-</section>
+<h1>Choisir le pub</h1>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% if memberships %}
+<p class="muted lead">Dans quel pub travaillez-vous maintenant&nbsp;?</p>
+<div class="stack">
+  {% for m in memberships %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="pub_id" value="{{ m.pub_id }}">
+    <button class="pub-choice" type="submit">
+      <span class="dot t{{ m.pub.name|badge_tone }}">{{ m.pub.name|initials }}</span>
+      <span class="pub-text"><strong>{{ m.pub.name }}</strong>
+        <span class="muted">{{ m.role|role_label }}</span></span>
+    </button>
+  </form>
+  {% endfor %}
+</div>
+{% else %}
+<p>Votre compte n'a accès à aucun pub pour le moment. Demandez au propriétaire de vous ajouter.</p>
+{% endif %}
+<form method="post" action="{% url 'web:logout' %}" class="auth-foot">{% csrf_token %}
+  <button class="link" type="submit">Quitter</button>
+</form>
 {% endblock %}

@@ -410,3 +410,101 @@ class ReceiptScreenTests(WebBase):
         self.assertEqual(r.status_code, 400)
         sale.refresh_from_db()
         self.assertEqual(sale.status, Sale.Status.COMPLETED)
+
+
+class ShellAndDashboardTests(WebBase):
+
+    def note(self, user, title='Stock bas : Test Beer', key='k1'):
+        from django.db import transaction
+        from core.models import Notification
+        with transaction.atomic():
+            return Notification.objects.create(
+                pub=self.pub, recipient=user, kind='LOW_STOCK',
+                title=title, dedupe_key=key,
+            )
+
+    def test_menu_shows_dashboard_sales_and_inbox(self):
+        r = self.login(self.owner).get(reverse('web:sale_list'))
+        self.assertContains(r, reverse('web:dashboard'))
+        self.assertContains(r, reverse('web:notification_list'))
+        self.assertContains(r, 'Clôture de caisse')
+
+    def test_employee_menu_hides_manager_entries(self):
+        r = self.login(self.employee).get(reverse('web:sale_list'))
+        self.assertNotContains(r, 'Clôture de caisse')
+
+    def test_bell_shows_unread_count(self):
+        self.note(self.owner)
+        r = self.login(self.owner).get(reverse('web:sale_list'))
+        self.assertContains(r, '1 non lues')
+
+    def test_dashboard_scoped_by_role(self):
+        owner = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertContains(owner, 'Encaissements')
+        self.assertContains(owner, 'Crédit à recevoir')
+        manager = self.login(self.manager).get(reverse('web:dashboard'))
+        self.assertContains(manager, 'Notes ouvertes')
+        self.assertNotContains(manager, 'Crédit à recevoir')
+        self.assertNotContains(manager, 'Encaissements')
+        emp = self.login(self.employee).get(reverse('web:dashboard'))
+        self.assertContains(emp, 'Vos ventes')
+        self.assertNotContains(emp, 'Notes ouvertes')
+        self.assertNotContains(emp, 'Stock à surveiller')
+
+    def test_dashboard_needs_sign_in_and_ignores_bad_period(self):
+        self.assertEqual(
+            Client().get(reverse('web:dashboard')).status_code, 302)
+        r = self.login(self.owner).get(
+            reverse('web:dashboard') + '?periode=nope')
+        self.assertEqual(r.status_code, 200)
+
+    def test_inbox_lists_only_own_notifications(self):
+        self.note(self.owner, 'Pour le propriétaire', 'a')
+        self.note(self.manager, 'Pour le gérant', 'b')
+        r = self.login(self.owner).get(reverse('web:notification_list'))
+        self.assertContains(r, 'Pour le propriétaire')
+        self.assertNotContains(r, 'Pour le gérant')
+
+    def test_mark_read_and_mark_all(self):
+        n = self.note(self.owner, key='a')
+        self.note(self.owner, key='b')
+        c = self.login(self.owner)
+        c.post(reverse('web:notification_read', args=[n.pk]))
+        n.refresh_from_db()
+        self.assertIsNotNone(n.read_at)
+        c.post(reverse('web:notification_read_all'))
+        r = c.get(reverse('web:notification_list'))
+        self.assertContains(r, 'Tout est lu.')
+
+    def test_cannot_mark_someone_elses_notification(self):
+        n = self.note(self.owner)
+        c = self.login(self.manager)
+        c.post(reverse('web:notification_read', args=[n.pk]))
+        n.refresh_from_db()
+        self.assertIsNone(n.read_at)
+
+    def test_read_actions_are_post_only(self):
+        n = self.note(self.owner)
+        c = self.login(self.owner)
+        self.assertEqual(c.get(
+            reverse('web:notification_read', args=[n.pk])).status_code, 405)
+        self.assertEqual(c.get(
+            reverse('web:notification_read_all')).status_code, 405)
+
+    def test_sales_series_employee_sees_only_own(self):
+        from dashboard.services import daily_sales_series
+        series = daily_sales_series(
+            pub_id=self.pub.pk, user=self.employee, days=7)
+        self.assertEqual(len(series), 7)
+        self.assertTrue(series[-1]['is_today'])
+        with self.assertRaises(Exception):
+            daily_sales_series(pub_id=self.pub.pk, user=self.outsider)
+
+    def test_icon_and_badge_helpers(self):
+        from .templatetags.ui import badge_tone, initials, short_fcfa
+        self.assertEqual(initials('Castel 65cl'), 'C6')
+        self.assertEqual(initials('Mutzig'), 'Mu')
+        self.assertEqual(badge_tone('Bières'), badge_tone('Bières'))
+        self.assertEqual(short_fcfa(21600), '21,6 k')
+        self.assertEqual(short_fcfa(900), '900')
+        self.assertEqual(short_fcfa(1250000), '1,25 M')

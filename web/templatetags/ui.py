@@ -1,6 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
 from django import template
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
 register = template.Library()
 
@@ -70,3 +72,78 @@ def plain(value):
     if number is None:
         return ''
     return f'{number.normalize():f}'
+
+
+# ------------------------------------------------------------------ icons
+
+_ICONS = {
+    'home': '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    'cart': '<path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
+    'bell': '<path d="M6 17V11a6 6 0 1 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/>',
+    'users': '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.5-3.6 3-5.5 6-5.5s5.5 1.9 6 5.5"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.8c1.9.6 3.2 2.3 3.5 5.2"/>',
+    'wallet': '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><circle cx="16" cy="13.5" r="1.3"/>',
+    'lock': '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    'box': '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="m3.5 7.5 8.5 4.5 8.5-4.5M12 12v9"/>',
+    'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    'swap': '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+    'logout': '<path d="M9 4H5v16h4"/><path d="M15 8l4 4-4 4M19 12H9"/>',
+    'plus': '<path d="M12 5v14M5 12h14"/>',
+    'close': '<path d="M6 6l12 12M18 6 6 18"/>',
+    'receipt': '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    'alert': '<path d="M12 4 3 20h18z"/><path d="M12 10v4.5M12 17.5v.1"/>',
+    'check': '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    'clock': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    'trend': '<path d="m4 16 5-5 4 4 7-8"/><path d="M15 7h5v5"/>',
+}
+
+
+@register.simple_tag
+def icon(name, size=22):
+    """Inline SVG icon, drawn with the current text colour."""
+    body = _ICONS.get(name, '')
+    return format_html(
+        '<svg class="ico" width="{0}" height="{0}" viewBox="0 0 24 24" '
+        'fill="none" stroke="currentColor" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round" '
+        'aria-hidden="true" focusable="false">{1}</svg>',
+        size, mark_safe(body),
+    )
+
+
+# Round product badges: a stable colour per category, initials inside.
+_BADGES = 7
+
+
+@register.filter
+def badge_tone(value):
+    """Category name -> 0..6, same colour every time."""
+    total = sum(ord(c) for c in str(value or ''))
+    return total % _BADGES
+
+
+@register.filter
+def initials(value):
+    words = [w for w in str(value or '').replace('-', ' ').split() if w]
+    if not words:
+        return '?'
+    if len(words) == 1:
+        return words[0][:2].capitalize()
+    return (words[0][0] + words[1][0]).upper()
+
+
+@register.filter
+def short_fcfa(value):
+    """1 250 000 -> '1,25 M', 48 500 -> '48,5 k', 900 -> '900'."""
+    number = _number(value)
+    if number is None:
+        return ''
+    n = abs(number)
+    if n >= 1_000_000:
+        text, unit = f'{number / 1_000_000:.2f}', ' M'
+    elif n >= 10_000:
+        text, unit = f'{number / 1000:.1f}', ' k'
+    else:
+        text, unit = f'{number:.0f}', ''
+    if '.' in text:
+        text = text.rstrip('0').rstrip('.')
+    return text.replace('.', ',') + unit

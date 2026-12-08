@@ -286,3 +286,43 @@ def review_queue(*, pub_id, user):
     }
     queue['total'] = sum(len(v) for v in queue.values())
     return queue
+
+
+def daily_sales_series(*, pub_id, user, days=7):
+    """
+    Sales per day for the last `days` days (pub timezone), oldest first.
+    Same role rules as the summary: an employee only sees their own.
+    """
+    from django.db.models.functions import TruncDate
+
+    membership = require_active_pub_member(pub_id=pub_id, user=user)
+    pub = Pub.objects.get(pk=pub_id)
+    days = max(1, min(int(days), 31))
+    tz = ZoneInfo(pub.timezone)
+    today = credit_math.pub_today(pub)
+    first_day = today - timedelta(days=days - 1)
+    first = datetime.combine(first_day, time.min, tzinfo=tz)
+    last = datetime.combine(today + timedelta(days=1), time.min, tzinfo=tz)
+
+    sales = _window(
+        Sale.objects.filter(pub=pub, status=Sale.Status.COMPLETED),
+        'completed_at', first, last,
+    )
+    if membership.role == R.EMPLOYEE:
+        sales = sales.filter(completed_by=user)
+    rows = {
+        row['day']: row for row in sales.annotate(
+            day=TruncDate('completed_at', tzinfo=tz),
+        ).values('day').annotate(total=Sum('total_amount'), n=Count('pk'))
+    }
+    series = []
+    for offset in range(days):
+        day = first_day + timedelta(days=offset)
+        row = rows.get(day)
+        series.append({
+            'day': day,
+            'total': row['total'] if row else _zero(),
+            'count': row['n'] if row else 0,
+            'is_today': day == today,
+        })
+    return series

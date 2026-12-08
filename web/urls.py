@@ -11,6 +11,14 @@ urlpatterns = [
     path('pub/', views.pub_switch, name='pub_switch'),
     path('manifest.webmanifest', views.manifest, name='manifest'),
 
+    path('tableau-de-bord/', views.dashboard, name='dashboard'),
+    path('notifications/', views.notification_list,
+         name='notification_list'),
+    path('notifications/tout-lire/', views.notification_read_all,
+         name='notification_read_all'),
+    path('notifications/<uuid:note_id>/lue/', views.notification_read,
+         name='notification_read'),
+
     path('ventes/', views.sale_list, name='sale_list'),
     path('ventes/nouvelle/', views.sale_new, name='sale_new'),
     path('ventes/<uuid:sale_id>/', views.sale_detail, name='sale_detail'),

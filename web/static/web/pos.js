@@ -32,3 +32,32 @@
   document.addEventListener('htmx:afterSwap', all);
   document.addEventListener('DOMContentLoaded', all);
 })();
+
+// Search box and category chips: hide what does not match, nothing else.
+(function () {
+  function apply() {
+    var box = document.querySelector('input[data-filter]');
+    var term = box ? box.value.trim().toLowerCase() : '';
+    var sel = box ? box.getAttribute('data-filter') : null;
+    var chip = document.querySelector('.cat.on');
+    var cat = chip ? chip.getAttribute('data-cat') : '';
+    var shown = 0, total = 0;
+    if (sel) document.querySelectorAll(sel).forEach(function (el) {
+      var hay = (el.getAttribute('data-search') || el.textContent).toLowerCase();
+      var ok = (!term || hay.indexOf(term) !== -1) &&
+               (!cat || el.getAttribute('data-cat') === cat);
+      el.hidden = !ok; total++; if (ok) shown++;
+    });
+    var none = document.querySelector('.nomatch');
+    if (none) none.hidden = shown > 0 || total === 0;
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target.matches && e.target.matches('input[data-filter]')) apply();
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.cat');
+    if (!b) return;
+    document.querySelectorAll('.cat').forEach(function (c) { c.classList.toggle('on', c === b); });
+    apply();
+  });
+})();

@@ -1,29 +1,43 @@
 {% extends 'web/base.html' %}
 {% load ui %}
 {% block title %}Note n°{{ sale.number }}{% endblock %}
+{% block heading %}Note n°{{ sale.number }}{% endblock %}
+{% block shell_class %}pos-mode{% endblock %}
+{% block search %}
+<label class="search"><span class="sr">Chercher un produit</span>{% icon 'search' 18 %}
+  <input type="search" placeholder="Chercher un produit" data-filter=".tile-form" autocomplete="off">
+</label>
+{% endblock %}
 {% block content %}
-<p><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
+<p class="back"><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
 <div class="pos">
-  <section class="tiles" aria-label="Produits">
-    {% for category, units in tiles %}
-    <h2>{{ category }}</h2>
+  <section class="catalog" aria-label="Produits">
+    {% if tiles|length > 1 %}
+    <div class="cats" role="group" aria-label="Catégories">
+      <button type="button" class="cat on" data-cat="">Tout</button>
+      {% for category, units in tiles %}<button type="button" class="cat" data-cat="{{ category }}">{{ category }}</button>{% endfor %}
+    </div>
+    {% endif %}
     <div class="grid">
+    {% for category, units in tiles %}
       {% for pu in units %}
-      <form hx-post="{% url 'web:sale_add_item' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <form class="tile-form" data-cat="{{ category }}" data-search="{{ pu.product.name }} {{ pu.unit.name_fr }} {{ category }}" hx-post="{% url 'web:sale_add_item' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
         <input type="hidden" name="product_unit_id" value="{{ pu.pk }}">
         <input type="hidden" name="quantity" value="1">
         <button class="tile" type="submit">
-          {% if pu.product.image %}<img src="{{ pu.product.image.url }}" alt="" loading="lazy">{% endif %}
+          {% if pu.product.image %}<img class="photo" src="{{ pu.product.image.url }}" alt="" loading="lazy">
+          {% else %}<span class="photo t{{ category|badge_tone }}">{{ pu.product.name|initials }}</span>{% endif %}
           <strong>{{ pu.product.name }}</strong>
           <span class="muted">{{ pu.unit.name_fr }}</span>
           <span class="price">{{ pu.current_price|fcfa:currency }}</span>
         </button>
       </form>
       {% endfor %}
-    </div>
     {% empty %}
-    <p class="muted empty">Aucun produit à vendre. Ajoutez des produits et des prix au catalogue.</p>
+    <p class="empty">Aucun produit à vendre. Ajoutez des produits et des prix au catalogue.</p>
     {% endfor %}
+    </div>
+    <p class="empty nomatch" hidden>Aucun produit ne correspond.</p>
   </section>
   {% include 'web/sales/_panel.html' %}
 </div>

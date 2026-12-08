@@ -17,6 +17,11 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import PubMembership
 from catalog.models import ProductUnit
+from core import notifications as inbox
+from dashboard.services import (
+    daily_sales_series,
+    dashboard_summary,
+)
 from sales import credit_math
 from sales.models import Sale, SaleItem
 from sales.payment_services import (
@@ -162,7 +167,11 @@ def sale_list(request):
         )
         .select_related('receipt').order_by('-completed_at', '-opened_at')[:15]
     )
+    today = dashboard_summary(
+        pub_id=request.pub.pk, user=request.user, range_key='today',
+    )
     return render(request, 'web/sales/list.html', {
+        'today': today,
         'open_sales': open_sales,
         'recent': recent,
         'new_key': uuid4(),
@@ -352,3 +361,100 @@ def sale_void(request, sale_id):
             _receipt_context(request, sale, _errors(exc)), status=400,
         )
     return redirect('web:sale_receipt', sale_id=sale.pk)
+
+
+# ---------------------------------------------------------------- dashboard
+
+METHOD_COLOURS = {
+    'CASH': '#1f9d63', 'MTN_MOMO': '#f2c200', 'ORANGE_MOMO': '#ff7a1a',
+}
+RANGE_LABELS = {
+    'today': "Aujourd'hui", 'yesterday': 'Hier',
+    'last_7_days': '7 jours', 'last_30_days': '30 jours',
+}
+
+
+def _donut(by_method):
+    """Payments by method -> CSS conic-gradient and a legend."""
+    total = sum(by_method.values()) if by_method else 0
+    if not total:
+        return None
+    parts, legend, start = [], [], 0.0
+    for method in ('CASH', 'MTN_MOMO', 'ORANGE_MOMO'):
+        amount = by_method.get(method, 0)
+        if not amount:
+            continue
+        share = float(amount) / float(total) * 100
+        colour = METHOD_COLOURS[method]
+        parts.append(f'{colour} {start:.2f}% {start + share:.2f}%')
+        legend.append({'method': method, 'amount': amount,
+                       'share': round(share), 'colour': colour})
+        start += share
+    return {'gradient': ', '.join(parts), 'legend': legend, 'total': total}
+
+
+def _bars(series):
+    top = max((float(d['total']) for d in series), default=0) or 1
+    return [
+        dict(d, pct=max(4, round(float(d['total']) / top * 100))
+             if d['total'] else 2)
+        for d in series
+    ]
+
+
+@pub_required
+def dashboard(request):
+    range_key = request.GET.get('periode', 'today')
+    if range_key not in RANGE_LABELS:
+        range_key = 'today'
+    summary = dashboard_summary(
+        pub_id=request.pub.pk, user=request.user, range_key=range_key,
+    )
+    series = _bars(daily_sales_series(
+        pub_id=request.pub.pk, user=request.user, days=7,
+    ))
+    activity = inbox.list_notifications(
+        pub_id=request.pub.pk, user=request.user, limit=5,
+    )
+    donut = _donut(summary.get('payments_received_by_method') or {})
+    return render(request, 'web/dashboard.html', {
+        's': summary,
+        'series': series,
+        'donut': donut,
+        'activity': activity,
+        'range_key': range_key,
+        'ranges': list(RANGE_LABELS.items()),
+        'is_owner': summary['role'] == PubMembership.Role.OWNER,
+        'is_manager_up': summary['role'] != PubMembership.Role.EMPLOYEE,
+        'currency': request.pub.currency,
+    })
+
+
+# ------------------------------------------------------------ notifications
+
+@pub_required
+def notification_list(request):
+    notes = inbox.list_notifications(
+        pub_id=request.pub.pk, user=request.user, limit=100,
+    )
+    return render(request, 'web/notifications.html', {
+        'notes': notes,
+        'unread': sum(1 for n in notes if n.read_at is None),
+    })
+
+
+@pub_required
+@require_POST
+def notification_read(request, note_id):
+    try:
+        inbox.mark_read(notification_id=note_id, user=request.user)
+    except ValidationError:
+        pass
+    return redirect('web:notification_list')
+
+
+@pub_required
+@require_POST
+def notification_read_all(request):
+    inbox.mark_all_read(pub_id=request.pub.pk, user=request.user)
+    return redirect('web:notification_list')

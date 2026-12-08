@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14261f">
+  <meta name="theme-color" content="#2a1220">
   <title>{% block title %}PubPilot{% endblock %} · PubPilot</title>
   <link rel="manifest" href="{% url 'web:manifest' %}">
   <link rel="icon" href="{% static 'web/icon-192.png' %}">
@@ -12,25 +12,74 @@
   <script src="{% static 'web/pos.js' %}" defer></script>
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-{% if user.is_authenticated %}
-<header class="topbar">
-  <a class="brand" href="{% url 'web:sale_list' %}">PubPilot</a>
-  <div class="who">
-    {% if request.pub %}<span class="pubname">{{ request.pub.name }}</span>{% endif %}
-    <span class="user">{{ user.get_username }}{% if request.membership %}
-      · <span class="chip">{{ request.membership.role|role_label }}</span>{% endif %}</span>
+{% with page=request.resolver_match.url_name %}
+<div class="shell {% block shell_class %}{% endblock %}">
+
+  <aside class="side" aria-label="Menu principal">
+    <a class="logo" href="{% url 'web:dashboard' %}">
+      <span class="logo-mark" aria-hidden="true">P</span>
+      <span class="logo-text">PubPilot</span>
+    </a>
+    {% if request.pub %}
+    <nav class="menu">
+      <p class="menu-title">Au quotidien</p>
+      <a href="{% url 'web:dashboard' %}" {% if page == 'dashboard' %}class="on" aria-current="page"{% endif %}>{% icon 'home' %}<span>Tableau de bord</span></a>
+      <a href="{% url 'web:sale_list' %}" {% if page|slice:":4" == 'sale' %}class="on" aria-current="page"{% endif %}>{% icon 'cart' %}<span>Ventes</span></a>
+      <a href="{% url 'web:notification_list' %}" {% if page|slice:":12" == 'notification' %}class="on" aria-current="page"{% endif %}>{% icon 'bell' %}<span>Notifications</span>{% if request.unread_count %}<b class="pill">{{ request.unread_count }}</b>{% endif %}</a>
+      {% if request.membership.role != 'EMPLOYEE' %}
+      <p class="menu-title">Bientôt</p>
+      <span class="soon">{% icon 'users' %}<span>Clients et crédit</span></span>
+      <span class="soon">{% icon 'wallet' %}<span>Dépenses</span></span>
+      <span class="soon">{% icon 'lock' %}<span>Clôture de caisse</span></span>
+      <span class="soon">{% icon 'box' %}<span>Stock</span></span>
+      {% endif %}
+    </nav>
+    <div class="promo">
+      <p><strong>Un client arrive&nbsp;?</strong></p>
+      <p class="promo-sub">Ouvrez une note en deux touches.</p>
+      <a class="btn gold" href="{% url 'web:sale_list' %}#nouvelle">{% icon 'plus' 18 %}Nouvelle note</a>
+    </div>
+    {% endif %}
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <h1 class="top-title">{% block heading %}PubPilot{% endblock %}</h1>
+      {% block search %}{% endblock %}
+      <div class="top-tools">
+        <a class="round-btn" href="{% url 'web:notification_list' %}" aria-label="Notifications{% if request.unread_count %} ({{ request.unread_count }} non lues){% endif %}">
+          {% icon 'bell' 20 %}{% if request.unread_count %}<b class="badge">{{ request.unread_count }}</b>{% endif %}
+        </a>
+        <details class="me">
+          <summary aria-label="Mon compte">
+            <span class="avatar">{{ user.get_username|slice:":2"|upper }}</span>
+            <span class="me-text"><strong>{{ user.get_username }}</strong>{% if request.membership %}<small>{{ request.membership.role|role_label }}</small>{% endif %}</span>
+          </summary>
+          <div class="me-menu">
+            {% if request.pub %}<p class="muted">{{ request.pub.name }}</p>
+            <a href="{% url 'web:pub_switch' %}">{% icon 'swap' 18 %}Changer de pub</a>{% endif %}
+            <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}
+              <button type="submit">{% icon 'logout' 18 %}Quitter</button>
+            </form>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="page">
+      {% block content %}{% endblock %}
+    </main>
   </div>
-  <nav class="actions">
-    {% if request.pub %}<a href="{% url 'web:pub_switch' %}">Pub</a>{% endif %}
-    <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}
-      <button class="link" type="submit">Quitter</button>
-    </form>
+
+  {% if request.pub %}
+  <nav class="tabs" aria-label="Menu">
+    <a href="{% url 'web:dashboard' %}" {% if page == 'dashboard' %}class="on"{% endif %}>{% icon 'home' %}<span>Accueil</span></a>
+    <a href="{% url 'web:sale_list' %}" {% if page|slice:":4" == 'sale' %}class="on"{% endif %}>{% icon 'cart' %}<span>Ventes</span></a>
+    <a href="{% url 'web:notification_list' %}" {% if page|slice:":12" == 'notification' %}class="on"{% endif %}>{% icon 'bell' %}<span>Alertes</span>{% if request.unread_count %}<b class="badge">{{ request.unread_count }}</b>{% endif %}</a>
   </nav>
-</header>
-{% endif %}
-<main class="page">
-  {% block content %}{% endblock %}
-</main>
+  {% endif %}
+</div>
+{% endwith %}
 {% block after %}{% endblock %}
 </body>
 </html>
