@@ -9,6 +9,15 @@
   {% endfor %}
 </div>
 
+{% if progress_open %}
+<section class="card setup-card">
+  <div class="card-head"><h2>Préparez votre pub</h2><a href="{% url 'web:settings' %}">Ouvrir les réglages</a></div>
+  <ol class="steps">
+    {% for step in progress %}<li class="{% if step.done %}done{% endif %}"><span class="tick">{% if step.done %}{% icon 'check' 16 %}{% endif %}</span>{{ step.label }}</li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+
 <div class="split">
 <div class="col">
   <section class="kpis">

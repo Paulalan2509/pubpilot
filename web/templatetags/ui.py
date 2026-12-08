@@ -1,6 +1,10 @@
 from decimal import Decimal, InvalidOperation
 
+import os
+
 from django import template
+from django.contrib.staticfiles import finders
+from django.templatetags.static import static
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -96,6 +100,8 @@ _ICONS = {
     'alert': '<path d="M12 4 3 20h18z"/><path d="M12 10v4.5M12 17.5v.1"/>',
     'check': '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     'clock': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    'gear': '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"/>',
+    'trash': '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>',
     'trend': '<path d="m4 16 5-5 4 4 7-8"/><path d="M15 7h5v5"/>',
 }
 
@@ -150,3 +156,39 @@ def short_fcfa(value):
     if '.' in text:
         text = text.rstrip('0').rstrip('.')
     return text.replace('.', ',') + unit
+
+
+@register.simple_tag
+def static_v(path):
+    """
+    Static file URL with its last-change time, so a browser never keeps
+    showing an old stylesheet after an update.
+    """
+    url = static(path)
+    found = finders.find(path)
+    if isinstance(found, str):
+        try:
+            return f'{url}?v={int(os.path.getmtime(found))}'
+        except OSError:
+            pass
+    return url
+
+
+@register.simple_tag
+def brand_style(pub):
+    """The pub's two colours as CSS variables (re-checked at render)."""
+    from core.setup_services import (
+        DEFAULT_ACCENT, DEFAULT_DARK, ink_for, safe_hex,
+    )
+    accent = safe_hex(getattr(pub, 'brand_accent', None), DEFAULT_ACCENT)
+    dark = safe_hex(getattr(pub, 'brand_dark', None), DEFAULT_DARK)
+    return format_html(
+        '<style>:root{{--gold:{};--gold-ink:{};--wine:{};}}</style>',
+        accent, ink_for(accent), dark,
+    )
+
+
+@register.filter
+def brand_dark(pub):
+    from core.setup_services import DEFAULT_DARK, safe_hex
+    return safe_hex(getattr(pub, 'brand_dark', None), DEFAULT_DARK)

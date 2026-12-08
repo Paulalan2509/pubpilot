@@ -19,6 +19,7 @@ class Sale(models.Model):
         OPEN = 'OPEN', 'Ouverte'
         COMPLETED = 'COMPLETED', 'Terminée'
         VOIDED = 'VOIDED', 'Annulée'
+        CANCELLED = 'CANCELLED', 'Supprimée'
 
     id = models.UUIDField(
         primary_key=True,
@@ -142,6 +143,13 @@ class Sale(models.Model):
                     | Q(status='COMPLETED', completed_at__isnull=False)
                     | (
                         Q(status='VOIDED', completed_at__isnull=False)
+                        & Q(voided_at__isnull=False)
+                        & ~Q(void_reason='')
+                    )
+                    | (
+                        # An open note dropped before any payment: it
+                        # never completed, but who/when/why is kept.
+                        Q(status='CANCELLED', completed_at__isnull=True)
                         & Q(voided_at__isnull=False)
                         & ~Q(void_reason='')
                     )

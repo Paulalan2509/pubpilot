@@ -19,6 +19,16 @@ urlpatterns = [
     path('notifications/<uuid:note_id>/lue/', views.notification_read,
          name='notification_read'),
 
+    path('reglages/', views.settings_page, name='settings'),
+    path('reglages/profil/', views.settings_profile,
+         name='settings_profile'),
+    path('reglages/produit/', views.settings_product,
+         name='settings_product'),
+    path('reglages/equipe/', views.settings_member_add,
+         name='settings_member_add'),
+    path('reglages/equipe/<int:membership_id>/', views.settings_member_toggle,
+         name='settings_member_toggle'),
+
     path('ventes/', views.sale_list, name='sale_list'),
     path('ventes/nouvelle/', views.sale_new, name='sale_new'),
     path('ventes/<uuid:sale_id>/', views.sale_detail, name='sale_detail'),
@@ -31,5 +41,7 @@ urlpatterns = [
          name='sale_complete'),
     path('ventes/<uuid:sale_id>/recu/', views.sale_receipt,
          name='sale_receipt'),
+    path('ventes/<uuid:sale_id>/supprimer/', views.sale_cancel,
+         name='sale_cancel'),
     path('ventes/<uuid:sale_id>/annuler/', views.sale_void, name='sale_void'),
 ]

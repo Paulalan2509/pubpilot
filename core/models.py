@@ -37,6 +37,10 @@ class Pub(models.Model):
         default='fr'
     )
 
+    # Look of the app for this pub (checked by core.setup_services).
+    brand_accent = models.CharField(max_length=7, default='#f0b429')
+    brand_dark = models.CharField(max_length=7, default='#2a1220')
+
     is_active = models.BooleanField(
         default=True
     )

@@ -10,6 +10,7 @@
 {% endblock %}
 {% block content %}
 <p class="back"><a href="{% url 'web:sale_list' %}">← Toutes les notes</a></p>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 <div class="pos">
   <section class="catalog" aria-label="Produits">
     {% if tiles|length > 1 %}
@@ -39,7 +40,31 @@
     </div>
     <p class="empty nomatch" hidden>Aucun produit ne correspond.</p>
   </section>
+  <div class="billcol">
   {% include 'web/sales/_panel.html' %}
+  {% if paid == 0 %}
+  <details class="card danger cancel">
+    <summary>{% icon 'trash' 18 %}Supprimer cette note</summary>
+    {% if not items %}
+    <form method="post" action="{% url 'web:sale_cancel' sale.pk %}" onsubmit="return confirm('Supprimer la note n°{{ sale.number }} ?');">{% csrf_token %}
+      <input type="hidden" name="from" value="detail">
+      <p class="muted">La note est vide. Elle sera retirée de la liste.</p>
+      <button class="btn danger" type="submit">Supprimer la note</button>
+    </form>
+    {% elif can_cancel_with_items %}
+    <form method="post" action="{% url 'web:sale_cancel' sale.pk %}" onsubmit="return confirm('Supprimer la note n°{{ sale.number }} et ses articles ?');">{% csrf_token %}
+      <input type="hidden" name="from" value="detail">
+      <label>Motif (obligatoire)
+        <textarea name="reason" rows="2" required></textarea>
+      </label>
+      <button class="btn danger" type="submit">Supprimer la note</button>
+    </form>
+    {% else %}
+    <p class="muted">Retirez d'abord les articles avec le bouton −, ou demandez à un gérant.</p>
+    {% endif %}
+  </details>
+  {% endif %}
+  </div>
 </div>
 {% endblock %}
 {% block after %}{% include 'web/sales/_bar.html' %}{% endblock %}

@@ -570,3 +570,192 @@ class RefinementTests(WebBase):
     def test_shell_names_the_pub(self):
         r = self.login(self.owner).get(reverse('web:dashboard'))
         self.assertContains(r, 'class="side-pub"')
+
+
+class SetupAndCancelTests(WebBase):
+
+    def settings_url(self, name='web:settings', *a):
+        return reverse(name, args=a)
+
+    # ---- cancelling notes
+    def test_empty_note_can_be_deleted_by_employee(self):
+        sale = self.bill(items=0)
+        c = self.login(self.employee)
+        c.post(reverse('web:sale_cancel', args=[sale.pk]))
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'CANCELLED')
+        page = c.get(reverse('web:sale_list'))
+        self.assertContains(page, 'Aucune note ouverte')
+        self.assertNotContains(page, 'class="rowcard"')
+
+    def test_note_with_items_needs_manager_and_reason(self):
+        sale = self.bill(items=2)
+        r = self.login(self.employee).post(
+            reverse('web:sale_cancel', args=[sale.pk]), {'reason': 'x'})
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'OPEN')
+        c = self.login(self.manager)
+        c.post(reverse('web:sale_cancel', args=[sale.pk]), {'reason': ''})
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'OPEN')
+        c.post(reverse('web:sale_cancel', args=[sale.pk]), {'reason': 'Client parti'})
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'CANCELLED')
+        self.assertEqual(sale.void_reason, 'Client parti')
+        from core.models import AuditEvent, Notification
+        self.assertTrue(AuditEvent.objects.filter(action='sale.cancelled').exists())
+        self.assertTrue(Notification.objects.filter(
+            dedupe_key=f'sale_cancelled:{sale.pk}').exists())
+
+    def test_paid_note_cannot_be_cancelled(self):
+        sale = self.bill(items=1)
+        c = self.login(self.owner)
+        c.post(reverse('web:sale_pay', args=[sale.pk]), {
+            'method': 'CASH', 'amount': '100', 'key': str(uuid4())})
+        c.post(reverse('web:sale_cancel', args=[sale.pk]), {'reason': 'oops'})
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'OPEN')
+
+    def test_cancelled_note_is_gone_and_cannot_be_opened(self):
+        sale = self.bill(items=0)
+        c = self.login(self.owner)
+        c.post(reverse('web:sale_cancel', args=[sale.pk]))
+        self.assertEqual(c.get(reverse('web:sale_detail', args=[sale.pk])).status_code, 302)
+        self.assertEqual(c.get(reverse('web:sale_receipt', args=[sale.pk])).status_code, 302)
+
+    def test_cancel_is_post_only_and_pub_scoped(self):
+        sale = self.bill(items=0)
+        c = self.login(self.owner)
+        self.assertEqual(c.get(reverse('web:sale_cancel', args=[sale.pk])).status_code, 405)
+        r = self.login(self.outsider).post(
+            reverse('web:sale_cancel', args=[sale.pk]))
+        self.assertIn(r.status_code, (302, 404))
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'OPEN')
+
+    # ---- settings access
+    def test_settings_owner_only(self):
+        for who in (self.manager, self.employee):
+            r = self.login(who).get(reverse('web:settings'))
+            self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.login(self.owner).get(reverse('web:settings')).status_code, 200)
+
+    def test_manager_cannot_post_settings(self):
+        c = self.login(self.manager)
+        for name in ('settings_profile', 'settings_product', 'settings_member_add'):
+            self.assertEqual(c.post(reverse(f'web:{name}'), {'name': 'x'}).status_code, 302)
+        self.pub.refresh_from_db()
+        self.assertNotEqual(self.pub.name, 'x')
+
+    # ---- branding
+    def test_branding_saved_and_applied(self):
+        c = self.login(self.owner)
+        r = c.post(reverse('web:settings_profile'), {
+            'name': 'Chez Mama', 'brand_accent': '#ff7a59', 'brand_dark': '#14192b'})
+        self.assertEqual(r.status_code, 302)
+        page = c.get(reverse('web:dashboard'))
+        self.assertContains(page, '--gold:#ff7a59')
+        self.assertContains(page, '--wine:#14192b')
+        self.assertContains(page, 'Chez Mama')
+
+    def test_bad_colours_rejected(self):
+        c = self.login(self.owner)
+        for accent, dark in [('red', '#14192b'), ('#ff7a59', '#ffffff'),
+                             ('#151a2c', '#14192b'), ('#ff7a59;}', '#14192b')]:
+            r = c.post(reverse('web:settings_profile'), {
+                'name': 'X', 'brand_accent': accent, 'brand_dark': dark})
+            self.assertEqual(r.status_code, 400, (accent, dark))
+        self.pub.refresh_from_db()
+        self.assertEqual(self.pub.brand_dark, '#2a1220')
+
+    def test_stored_bad_colour_never_reaches_the_page(self):
+        from core.models import Pub
+        Pub.objects.filter(pk=self.pub.pk).update(brand_accent='x;}</s>')
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertNotContains(r, 'x;}')
+        self.assertContains(r, '--gold:#f0b429')
+
+    # ---- quick product
+    def post_product(self, **extra):
+        data = {'name': 'Primus 72cl', 'category': 'Bières', 'price': '1100',
+                'opening_stock': '24', 'cost_price': '800'}
+        data.update(extra)
+        return self.login(self.owner).post(reverse('web:settings_product'), data)
+
+    def test_quick_product_is_sellable_with_stock_and_history(self):
+        from catalog.models import Product, ProductUnit
+        from inventory.models import StockBalance, StockMovement
+        self.assertEqual(self.post_product().status_code, 302)
+        p = Product.objects.get(pub=self.pub, name='Primus 72cl')
+        pu = p.units.get()
+        self.assertTrue(pu.is_sellable and pu.is_default_sale_unit)
+        self.assertEqual(pu.price_history.count(), 1)
+        self.assertEqual(StockBalance.objects.get(pub=self.pub, product=p).quantity, 24)
+        self.assertEqual(StockMovement.objects.filter(
+            product=p, movement_type='OPENING_STOCK').count(), 1)
+        sale = self.bill(items=0)
+        r = self.login(self.owner).get(reverse('web:sale_detail', args=[sale.pk]))
+        self.assertContains(r, 'Primus 72cl')
+
+    def test_quick_product_validation(self):
+        from catalog.models import Product
+        before = Product.objects.count()
+        for bad in ({'price': '0'}, {'price': 'abc'}, {'name': ' '},
+                    {'category': ''}, {'opening_stock': '-3'},
+                    {'opening_stock': '2,5'}, {'price': '-1'}):
+            self.assertEqual(self.post_product(**bad).status_code, 400, bad)
+        self.assertEqual(Product.objects.count(), before)
+        self.post_product()
+        self.assertEqual(self.post_product(name='primus 72CL').status_code, 400)
+
+    def test_category_reused_case_insensitively(self):
+        from catalog.models import Category
+        self.post_product()
+        self.post_product(name='Isenbeck', category='bières')
+        self.assertEqual(Category.objects.filter(pub=self.pub, name__iexact='bières').count(), 1)
+
+    # ---- team
+    def test_add_member_and_login(self):
+        c = self.login(self.owner)
+        r = c.post(reverse('web:settings_member_add'), {
+            'username': 'serveur1', 'role': 'EMPLOYEE', 'password': 'Tr0ub4dor&3xx'})
+        self.assertEqual(r.status_code, 302)
+        from accounts.models import PubMembership
+        m = PubMembership.objects.get(pub=self.pub, user__username='serveur1')
+        self.assertEqual(m.role, 'EMPLOYEE')
+        self.assertTrue(Client().login(username='serveur1', password='Tr0ub4dor&3xx'))
+
+    def test_add_member_rules(self):
+        c = self.login(self.owner)
+        base = {'username': 'new1', 'role': 'EMPLOYEE', 'password': 'Tr0ub4dor&3xx'}
+        for bad in ({'role': 'OWNER'}, {'password': '123'},
+                    {'username': 'ab'}, {'username': self.employee.username},
+                    {'username': self.employee.username.upper()}):
+            data = dict(base, **bad)
+            self.assertEqual(c.post(reverse('web:settings_member_add'), data).status_code, 400, bad)
+
+    def test_deactivate_member_blocks_access_and_protects_owner(self):
+        from accounts.models import PubMembership
+        m = PubMembership.objects.get(pub=self.pub, user=self.employee)
+        c = self.login(self.owner)
+        c.post(reverse('web:settings_member_toggle', args=[m.pk]), {'active': '0'})
+        m.refresh_from_db()
+        self.assertFalse(m.is_active)
+        self.assertNotEqual(self.login(self.employee).get(reverse('web:sale_list')).status_code, 200)
+        own = PubMembership.objects.get(pub=self.pub, user=self.owner)
+        c.post(reverse('web:settings_member_toggle', args=[own.pk]), {'active': '0'})
+        own.refresh_from_db()
+        self.assertTrue(own.is_active)
+
+    def test_progress_checklist(self):
+        from core.setup_services import setup_progress
+        steps = {s['key']: s['done'] for s in setup_progress(self.pub)}
+        self.assertTrue(steps['products'])
+        self.assertTrue(steps['team'])
+        self.assertFalse(steps['brand'])
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertContains(r, 'Préparez votre pub')
+
+    def test_static_urls_carry_a_version(self):
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertRegex(r.content.decode(), r'app\.css\?v=\d+')

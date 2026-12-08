@@ -79,3 +79,25 @@
     });
   });
 })();
+
+// Settings: colour presets and live preview.
+(function () {
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.preset');
+    if (!b) return;
+    var form = b.closest('[data-brand-form]');
+    form.elements.brand_accent.value = b.getAttribute('data-accent');
+    form.elements.brand_dark.value = b.getAttribute('data-dark');
+    preview(form);
+  });
+  document.addEventListener('input', function (e) {
+    var form = e.target.closest && e.target.closest('[data-brand-form]');
+    if (form && e.target.type === 'color') preview(form);
+  });
+  function preview(form) {
+    var p = form.querySelector('[data-preview]');
+    if (!p) return;
+    p.style.setProperty('--gold', form.elements.brand_accent.value);
+    p.style.setProperty('--wine', form.elements.brand_dark.value);
+  }
+})();

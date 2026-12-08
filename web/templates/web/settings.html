@@ -1,0 +1,146 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Réglages{% endblock %}
+{% block heading %}Réglages{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+<div class="split">
+<div class="col">
+
+  <section class="card" id="profil">
+    <div class="card-head"><h2>Mon pub</h2></div>
+    <form method="post" action="{% url 'web:settings_profile' %}" class="brand-form" data-brand-form>{% csrf_token %}
+      <label>Nom du pub
+        <input name="name" value="{% firstof form.name pub.name %}" maxlength="200" required>
+      </label>
+      <div class="two">
+        <label>Téléphone
+          <input name="phone_number" value="{% if form %}{{ form.phone_number }}{% else %}{{ pub.phone_number }}{% endif %}" maxlength="20" inputmode="tel">
+        </label>
+        <label>Adresse
+          <input name="address" value="{% if form %}{{ form.address }}{% else %}{{ pub.address }}{% endif %}">
+        </label>
+      </div>
+
+      <fieldset class="palette">
+        <legend>Couleurs de l'application</legend>
+        <div class="presets">
+          {% for label, accent, dark in presets %}
+          <button type="button" class="preset" data-accent="{{ accent }}" data-dark="{{ dark }}" aria-label="{{ label }}" title="{{ label }}">
+            <i style="background: {{ dark }}"></i><i style="background: {{ accent }}"></i>
+          </button>
+          {% endfor %}
+        </div>
+        <div class="two">
+          <label>Couleur d'accent
+            <input type="color" name="brand_accent" value="{% firstof form.brand_accent pub.brand_accent %}" class="swatch">
+          </label>
+          <label>Couleur du menu
+            <input type="color" name="brand_dark" value="{% firstof form.brand_dark pub.brand_dark %}" class="swatch">
+          </label>
+        </div>
+        <div class="preview" data-preview style="--gold: {% firstof form.brand_accent pub.brand_accent %}; --wine: {% firstof form.brand_dark pub.brand_dark %}">
+          <span class="pv-side"><b class="pv-mark">{{ pub.name|initials }}</b><i></i><i class="on"></i><i></i></span>
+          <span class="pv-main"><b>Aperçu</b><span class="pv-btn">Encaisser</span></span>
+        </div>
+        <p class="muted">Choisissez une teinte foncée pour le menu : le texte doit rester lisible.</p>
+      </fieldset>
+      <button class="btn primary big" type="submit">Enregistrer</button>
+    </form>
+  </section>
+
+  <section class="card" id="produits">
+    <div class="card-head"><h2>Produits</h2><span class="chip">{{ product_count }}</span></div>
+    <p class="muted">Ajoutez un produit vendu à l'unité. Il apparaît tout de suite sur l'écran des ventes.</p>
+    <form method="post" action="{% url 'web:settings_product' %}">{% csrf_token %}
+      <div class="two">
+        <label>Nom du produit
+          <input name="name" value="{{ form.name }}" placeholder="Castel 65cl" required>
+        </label>
+        <label>Catégorie
+          <input name="category" value="{{ form.category }}" list="cats" placeholder="Bières" required>
+          <datalist id="cats">{% for c in categories %}<option value="{{ c.name }}">{% endfor %}</datalist>
+        </label>
+      </div>
+      <div class="two">
+        <label>Prix de vente (FCFA)
+          <input name="price" value="{{ form.price }}" inputmode="decimal" required>
+        </label>
+        <label>Unité de vente
+          <select name="unit">
+            {% for u in units %}<option value="{{ u.pk }}" {% if form.unit == u.pk|stringformat:'s' %}selected{% endif %}>{{ u.name_fr }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="two">
+        <label>Stock de départ
+          <input name="opening_stock" value="{{ form.opening_stock }}" inputmode="decimal" placeholder="0">
+        </label>
+        <label>Prix d'achat (facultatif)
+          <input name="cost_price" value="{{ form.cost_price }}" inputmode="decimal" placeholder="0">
+        </label>
+      </div>
+      <label>Seuil d'alerte de stock (facultatif)
+        <input name="reorder_level" value="{{ form.reorder_level }}" inputmode="decimal">
+      </label>
+      <button class="btn primary" type="submit">{% icon 'plus' 18 %}Ajouter le produit</button>
+    </form>
+    {% if recent_products %}
+    <ul class="mini-list">
+      {% for p in recent_products %}
+      <li><span class="dot sm t{{ p.category.name|badge_tone }}">{{ p.name|initials }}</span>
+        <span><strong>{{ p.name }}</strong><br><span class="muted">{{ p.category.name }}</span></span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section class="card" id="equipe">
+    <div class="card-head"><h2>Équipe</h2></div>
+    <ul class="team">
+      {% for m in members %}
+      <li class="{% if not m.is_active %}off{% endif %}">
+        <span class="avatar sm">{{ m.user.get_username|slice:":2"|upper }}</span>
+        <span class="who"><strong>{{ m.user.get_username }}</strong>
+          <span class="muted">{{ m.role|role_label }}{% if not m.is_active %} · accès retiré{% endif %}</span></span>
+        {% if m.role != 'OWNER' %}
+        <form method="post" action="{% url 'web:settings_member_toggle' m.pk %}">{% csrf_token %}
+          <input type="hidden" name="active" value="{% if m.is_active %}0{% else %}1{% endif %}">
+          <button class="btn small" type="submit">{% if m.is_active %}Retirer l'accès{% else %}Rétablir{% endif %}</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <h3 class="sub">Ajouter une personne</h3>
+    <form method="post" action="{% url 'web:settings_member_add' %}">{% csrf_token %}
+      <div class="two">
+        <label>Identifiant
+          <input name="username" value="{{ form.username }}" autocapitalize="none" autocomplete="off" required>
+        </label>
+        <label>Rôle
+          <select name="role">{% for value, label in roles %}<option value="{{ value }}" {% if form.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        </label>
+      </div>
+      <label>Mot de passe provisoire
+        <input name="password" type="password" autocomplete="new-password" required>
+      </label>
+      <button class="btn primary" type="submit">{% icon 'plus' 18 %}Ajouter</button>
+    </form>
+  </section>
+</div>
+
+<aside class="rail" aria-label="Premiers pas">
+  <section class="card">
+    <div class="card-head"><h2>Premiers pas</h2></div>
+    <ol class="steps">
+      {% for step in progress %}
+      <li class="{% if step.done %}done{% endif %}"><span class="tick">{% if step.done %}{% icon 'check' 16 %}{% endif %}</span>{{ step.label }}</li>
+      {% endfor %}
+    </ol>
+  </section>
+</aside>
+</div>
+{% endblock %}

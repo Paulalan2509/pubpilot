@@ -623,3 +623,71 @@ def void_sale(*, sale_id, user, reason):
     )
 
     return sale
+
+
+@transaction.atomic
+def cancel_open_sale(*, sale_id, user, reason=''):
+    """
+    Drop an open note that was opened by mistake or abandoned.
+
+    - Any active member may delete an EMPTY note.
+    - A note with items needs a manager or the owner, plus a reason,
+      and the owners are told. (Stock was never touched: it only moves
+      when a sale is completed.)
+    - A note that has any payment cannot be cancelled here; refund and
+      void it through the normal route.
+    The note keeps its number and is audited, so numbering has no gaps.
+    """
+
+    sale = _lock_sale(sale_id)
+    membership = require_active_pub_member(pub_id=sale.pub_id, user=user)
+
+    if sale.status != Sale.Status.OPEN:
+        raise ValidationError('Only an open note can be cancelled.')
+
+    if sale.payments.exists():
+        raise ValidationError(
+            'A note with a payment cannot be cancelled. '
+            'Complete it, or void the sale after refunding.'
+        )
+
+    reason = (reason or '').strip()
+    item_count = sale.items.count()
+
+    if item_count:
+        if membership.role == PubMembership.Role.EMPLOYEE:
+            raise ValidationError(
+                'Only a manager or the owner can cancel a note that has '
+                'items. Remove the items first, or ask a manager.'
+            )
+        if not reason:
+            raise ValidationError(
+                'A reason is required to cancel a note with items.'
+            )
+
+    total_before = sale.total_amount
+    sale.status = Sale.Status.CANCELLED
+    sale.voided_by = user
+    sale.voided_at = timezone.now()
+    sale.void_reason = reason or 'Note vide supprimée'
+    sale.save(update_fields=[
+        'status', 'voided_by', 'voided_at', 'void_reason', 'updated_at',
+    ])
+
+    record_audit_event(
+        pub=sale.pub, actor=user, action='sale.cancelled', obj=sale,
+        reason=sale.void_reason,
+        before={'status': Sale.Status.OPEN, 'items': item_count,
+                'total_amount': total_before},
+        after={'status': Sale.Status.CANCELLED},
+    )
+
+    if item_count:
+        notify_owners(
+            pub=sale.pub, kind=Notification.Kind.SENSITIVE_ACTION,
+            title=f'Note #{sale.number} supprimée',
+            body=f'Par {user.get_username()}. Motif : {reason}',
+            dedupe_key=f'sale_cancelled:{sale.pk}', obj=sale,
+        )
+
+    return sale

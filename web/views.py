@@ -17,7 +17,9 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import PubMembership
 from catalog.models import ProductUnit
+from catalog.models import Product, Unit
 from core import notifications as inbox
+from core import setup_services as setup
 from dashboard.services import (
     daily_sales_series,
     dashboard_summary,
@@ -33,6 +35,7 @@ from sales.payment_services import (
 )
 from sales.services import (
     add_sale_item,
+    cancel_open_sale,
     complete_sale,
     open_sale,
     remove_sale_item,
@@ -162,6 +165,7 @@ def sale_list(request):
         Sale.objects.filter(pub=request.pub, status=Sale.Status.OPEN)
         .select_related('opened_by').order_by('-opened_at')
     )
+    open_sales = list(open_sales)
     recent = (
         Sale.objects.filter(
             pub=request.pub,
@@ -176,6 +180,7 @@ def sale_list(request):
         'recent': recent,
         'new_key': uuid4(),
         'errors': request.session.pop('flash_errors', []),
+        'notices': request.session.pop('flash_ok', []),
     })
 
 
@@ -269,9 +274,13 @@ def _render_panel(request, sale, errors=None, form=None):
 @pub_required
 def sale_detail(request, sale_id):
     sale = _get_sale(request, sale_id)
+    if sale.status == Sale.Status.CANCELLED:
+        return redirect('web:sale_list')
     if sale.status != Sale.Status.OPEN:
         return redirect('web:sale_receipt', sale_id=sale.pk)
     context = _sale_context(request, sale)
+    context['can_cancel_with_items'] = is_manager_or_owner(request.membership)
+    context['errors'] = request.session.pop('flash_errors', [])
     context['tiles'] = _tiles(request.pub)
     return render(request, 'web/sales/detail.html', context)
 
@@ -368,11 +377,34 @@ def _receipt_context(request, sale, errors=None):
 @pub_required
 def sale_receipt(request, sale_id):
     sale = _get_sale(request, sale_id)
+    if sale.status == Sale.Status.CANCELLED:
+        return redirect('web:sale_list')
     if sale.status == Sale.Status.OPEN:
         return redirect('web:sale_detail', sale_id=sale.pk)
     return render(
         request, 'web/sales/receipt.html', _receipt_context(request, sale),
     )
+
+
+@pub_required
+@require_POST
+def sale_cancel(request, sale_id):
+    sale = _get_sale(request, sale_id)
+    try:
+        cancel_open_sale(
+            sale_id=sale.pk, user=request.user,
+            reason=request.POST.get('reason', ''),
+        )
+    except ValidationError as exc:
+        request.session['flash_errors'] = _errors(exc)
+        target = (
+            'web:sale_detail' if request.POST.get('from') == 'detail'
+            else 'web:sale_list'
+        )
+        return (redirect(target, sale_id=sale.pk)
+                if target == 'web:sale_detail' else redirect(target))
+    request.session['flash_ok'] = [f'Note n°{sale.number} supprimée.']
+    return redirect('web:sale_list')
 
 
 @pub_required
@@ -447,7 +479,13 @@ def dashboard(request):
         pub_id=request.pub.pk, user=request.user, limit=5,
     )
     donut = _donut(summary.get('payments_received_by_method') or {})
+    progress = (
+        setup.setup_progress(request.pub)
+        if summary['role'] == PubMembership.Role.OWNER else []
+    )
     return render(request, 'web/dashboard.html', {
+        'progress': progress,
+        'progress_open': any(not p['done'] for p in progress),
         'trend': sales_trend(pub_id=request.pub.pk, user=request.user)
         if range_key == 'today' else None,
         's': summary,
@@ -490,3 +528,130 @@ def notification_read(request, note_id):
 def notification_read_all(request):
     inbox.mark_all_read(pub_id=request.pub.pk, user=request.user)
     return redirect('web:notification_list')
+
+
+# ----------------------------------------------------------------- settings
+
+PRESETS = [
+    ('Bordeaux et or', '#f0b429', '#2a1220'),
+    ('Forêt et citron', '#c9e265', '#10281c'),
+    ('Nuit et corail', '#ff7a59', '#14192b'),
+    ('Océan et menthe', '#4fd1c5', '#0e2433'),
+    ('Charbon et cuivre', '#e0894a', '#1f1f24'),
+    ('Prune et rose', '#f472b6', '#2b1235'),
+]
+
+
+def _owner_only(view):
+    from functools import wraps
+
+    @wraps(view)
+    @pub_required
+    def wrapper(request, *args, **kwargs):
+        if request.membership.role != PubMembership.Role.OWNER:
+            request.session['flash_errors'] = [
+                'Cette page est réservée au propriétaire.']
+            return redirect('web:dashboard')
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def _settings_page(request, errors=None, form=None, section='', status=200):
+    pub = request.pub
+    pub.refresh_from_db()
+    members = (
+        PubMembership.objects.select_related('user')
+        .filter(pub=pub).order_by('-is_active', 'role', 'user__username')
+    )
+    products = (
+        Product.objects.filter(pub=pub, is_active=True)
+        .select_related('category').prefetch_related('units')
+        .order_by('-created_at')
+    )
+    return render(request, 'web/settings.html', {
+        'pub': pub,
+        'members': members,
+        'product_count': products.count(),
+        'recent_products': list(products[:6]),
+        'categories': pub.categories.filter(is_active=True),
+        'units': Unit.objects.order_by('name_fr'),
+        'presets': PRESETS,
+        'progress': setup.setup_progress(pub),
+        'errors': errors or request.session.pop('flash_errors', []),
+        'notices': request.session.pop('flash_ok', []),
+        'form': form or {},
+        'section': section,
+        'roles': [(PubMembership.Role.MANAGER, 'Gérant'),
+                  (PubMembership.Role.EMPLOYEE, 'Employé')],
+    }, status=status)
+
+
+@_owner_only
+def settings_page(request):
+    return _settings_page(request)
+
+
+def _settings_post(request, section, action, ok_message):
+    """Run one settings action; re-show the page with the input on error."""
+    try:
+        action()
+    except ValidationError as exc:
+        return _settings_page(
+            request, _errors(exc), dict(request.POST.items()), section, 400)
+    request.session['flash_ok'] = [ok_message]
+    return redirect(reverse('web:settings') + f'#{section}')
+
+
+@_owner_only
+@require_POST
+def settings_profile(request):
+    p = request.POST
+    return _settings_post(request, 'profil', lambda: setup.update_pub_profile(
+        pub_id=request.pub.pk, user=request.user,
+        name=p.get('name', ''), address=p.get('address', ''),
+        phone_number=p.get('phone_number', ''),
+        brand_accent=p.get('brand_accent', ''),
+        brand_dark=p.get('brand_dark', ''),
+    ), 'Réglages enregistrés.')
+
+
+@_owner_only
+@require_POST
+def settings_product(request):
+    p = request.POST
+    created = {}
+
+    def run():
+        created['p'] = setup.quick_add_product(
+            pub_id=request.pub.pk, user=request.user,
+            name=p.get('name', ''), category_name=p.get('category', ''),
+            price=p.get('price', ''), unit_id=p.get('unit') or None,
+            opening_stock=p.get('opening_stock', ''),
+            cost_price=p.get('cost_price', ''),
+            reorder_level=p.get('reorder_level', ''),
+        )
+    response = _settings_post(request, 'produits', run, 'Produit ajouté.')
+    if created:
+        request.session['flash_ok'] = [f'« {created["p"].name} » est prêt à la vente.']
+    return response
+
+
+@_owner_only
+@require_POST
+def settings_member_add(request):
+    p = request.POST
+    return _settings_post(request, 'equipe', lambda: setup.add_team_member(
+        pub_id=request.pub.pk, user=request.user,
+        username=p.get('username', ''), role=p.get('role', ''),
+        password=p.get('password', ''), first_name=p.get('first_name', ''),
+    ), 'Membre ajouté. Donnez-lui son identifiant et son mot de passe.')
+
+
+@_owner_only
+@require_POST
+def settings_member_toggle(request, membership_id):
+    active = request.POST.get('active') == '1'
+    return _settings_post(request, 'equipe', lambda: setup.set_member_active(
+        pub_id=request.pub.pk, user=request.user,
+        membership_id=membership_id, active=active,
+    ), 'Accès rétabli.' if active else 'Accès retiré.')

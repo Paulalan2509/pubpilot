@@ -4,11 +4,12 @@
 {% block heading %}Ventes{% endblock %}
 {% block search %}
 <label class="search"><span class="sr">Chercher une note</span>{% icon 'search' 18 %}
-  <input type="search" placeholder="Chercher une note ou une table" data-filter=".rowcard" autocomplete="off">
+  <input type="search" placeholder="Chercher une note ou une table" data-filter=".rowwrap, .rowcard[data-search]" autocomplete="off">
 </label>
 {% endblock %}
 {% block content %}
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
 
 <div class="split">
 <div class="col">
@@ -28,12 +29,19 @@
     <h2 class="sec">Notes ouvertes <span class="count">{{ open_sales|length }}</span></h2>
     <div class="cards">
     {% for sale in open_sales %}
-    <a class="rowcard" href="{% url 'web:sale_detail' sale.pk %}" data-search="{{ sale.number }} {{ sale.table_name }}">
+    <div class="rowwrap" data-search="{{ sale.number }} {{ sale.table_name }}">
+    <a class="rowcard" href="{% url 'web:sale_detail' sale.pk %}">
       <span class="dot t{{ sale.table_name|default:sale.number|badge_tone }}">{% if sale.table_name %}{{ sale.table_name|initials }}{% else %}{{ sale.number }}{% endif %}</span>
       <span class="rc-text"><strong>Note n°{{ sale.number }}</strong>
         <span class="muted">{% if sale.table_name %}{{ sale.table_name }} · {% endif %}{{ sale.opened_by.get_username }}</span></span>
       <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
     </a>
+    {% if sale.total_amount == 0 %}
+    <form method="post" action="{% url 'web:sale_cancel' sale.pk %}" onsubmit="return confirm('Supprimer la note n°{{ sale.number }} ?');">{% csrf_token %}
+      <button class="round-btn trash" type="submit" aria-label="Supprimer la note n°{{ sale.number }}">{% icon 'trash' 18 %}</button>
+    </form>
+    {% endif %}
+    </div>
     {% empty %}
     <p class="empty">Aucune note ouverte. Ouvrez-en une pour commencer à servir.</p>
     {% endfor %}
