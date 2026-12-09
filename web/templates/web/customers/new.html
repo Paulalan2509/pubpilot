@@ -1,0 +1,23 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Nouveau client{% endblock %}
+{% block heading %}Nouveau client{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'web:customer_list' %}">← Clients</a></p>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+<section class="card narrow">
+  <form method="post">{% csrf_token %}
+    <label>Nom
+      <input name="name" value="{{ form.name }}" maxlength="200" required autofocus>
+    </label>
+    <label>Téléphone
+      <input name="phone" value="{{ form.phone }}" inputmode="tel" placeholder="6 99 12 34 56" required>
+    </label>
+    <label>Note (facultatif)
+      <textarea name="notes" rows="2">{{ form.notes }}</textarea>
+    </label>
+    <p class="muted">Le crédit n'est possible qu'après l'approbation du propriétaire.</p>
+    <button class="btn primary big" type="submit">Enregistrer le client</button>
+  </form>
+</section>
+{% endblock %}

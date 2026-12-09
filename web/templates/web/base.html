@@ -27,6 +27,7 @@
       <p class="menu-title">Au quotidien</p>
       <a href="{% url 'web:dashboard' %}" {% if page == 'dashboard' %}class="on" aria-current="page"{% endif %}>{% icon 'home' %}<span>Tableau de bord</span></a>
       <a href="{% url 'web:sale_list' %}" {% if page|slice:":4" == 'sale' %}class="on" aria-current="page"{% endif %}>{% icon 'cart' %}<span>Ventes</span></a>
+      <a href="{% url 'web:customer_list' %}" {% if page|slice:":8" == 'customer' or page == 'sale_credit_page' %}class="on" aria-current="page"{% endif %}>{% icon 'users' %}<span>Clients et crédit</span></a>
       <a href="{% url 'web:notification_list' %}" {% if page|slice:":12" == 'notification' %}class="on" aria-current="page"{% endif %}>{% icon 'bell' %}<span>Notifications</span>{% if request.unread_count %}<b class="pill">{{ request.unread_count }}</b>{% endif %}</a>
       {% if request.membership.role == 'OWNER' %}
       <p class="menu-title">Mon pub</p>
@@ -34,7 +35,6 @@
       {% endif %}
       {% if request.membership.role != 'EMPLOYEE' %}
       <p class="menu-title">Bientôt</p>
-      <span class="soon">{% icon 'users' %}<span>Clients et crédit</span></span>
       <span class="soon">{% icon 'wallet' %}<span>Dépenses</span></span>
       <span class="soon">{% icon 'lock' %}<span>Clôture de caisse</span></span>
       <span class="soon">{% icon 'box' %}<span>Stock</span></span>
@@ -81,6 +81,7 @@
   <nav class="tabs" aria-label="Menu">
     <a href="{% url 'web:dashboard' %}" {% if page == 'dashboard' %}class="on"{% endif %}>{% icon 'home' %}<span>Accueil</span></a>
     <a href="{% url 'web:sale_list' %}" {% if page|slice:":4" == 'sale' %}class="on"{% endif %}>{% icon 'cart' %}<span>Ventes</span></a>
+    <a href="{% url 'web:customer_list' %}" {% if page|slice:":8" == 'customer' %}class="on"{% endif %}>{% icon 'users' %}<span>Clients</span></a>
     {% if request.membership.role == 'OWNER' %}<a href="{% url 'web:settings' %}" {% if page|slice:":8" == 'settings' %}class="on"{% endif %}>{% icon 'gear' %}<span>Réglages</span></a>{% endif %}
     <a href="{% url 'web:notification_list' %}" {% if page|slice:":12" == 'notification' %}class="on"{% endif %}>{% icon 'bell' %}<span>Alertes</span>{% if request.unread_count %}<b class="badge">{{ request.unread_count }}</b>{% endif %}</a>
   </nav>

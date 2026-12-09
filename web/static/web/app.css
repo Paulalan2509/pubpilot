@@ -448,3 +448,26 @@ input.swatch { padding: 4px; height: 54px; cursor: pointer; }
 .setup-card { border-left: 6px solid var(--gold); }
 @media (min-width: 700px) { .setup-card .steps { grid-template-columns: repeat(3, auto); justify-content: start; gap: 28px; } }
 .logo-text { white-space: normal; max-width: 170px; line-height: 1.12; font-size: 1.05rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---------------------------------------------- 15e: customers, credit */
+.list-tools { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.list-tools .periods { flex: 1 1 360px; }
+.count-sm { margin-left: 4px; padding: 0 7px; border-radius: 99px; background: var(--soft); color: var(--muted); font-size: .78rem; }
+.period.on .count-sm { background: rgba(255,255,255,.18); color: inherit; }
+.amount.late, .late { color: var(--bad); }
+.btn.wa { background: #dcf8e5; border-color: #dcf8e5; color: #0b6b34; }
+.rowcard.static { cursor: default; }
+.rowcard.static:hover { outline: 0; }
+.rowcard.off { opacity: .6; }
+.rowwrap .btn { flex: none; }
+.narrow { max-width: 520px; }
+.who-card { display: flex; align-items: center; gap: 16px; }
+.who-card > div { flex: 1; min-width: 0; }
+.dot.big { width: 64px; height: 64px; font-size: 1.2rem; }
+.debt { justify-content: space-between; }
+.inline-more { margin: 0 0 8px; }
+.inline-more summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: .88rem; min-height: 40px; display: flex; align-items: center; }
+.inline-more form { padding: 6px 0 12px; }
+.line.debt > span { flex: 1; }
+.line.debt > b { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.who-card h2 { margin-bottom: 2px; }

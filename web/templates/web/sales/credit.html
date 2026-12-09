@@ -1,0 +1,41 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Mettre sur crédit{% endblock %}
+{% block heading %}Mettre sur crédit{% endblock %}
+{% block search %}
+<label class="search"><span class="sr">Chercher un client</span>{% icon 'search' 18 %}
+  <input type="search" placeholder="Nom ou téléphone" data-filter=".rowwrap" autocomplete="off">
+</label>
+{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'web:sale_detail' sale.pk %}">← Note n°{{ sale.number }}</a></p>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+<section class="card hero">
+  <h2>Note n°{{ sale.number }}</h2>
+  <p>Le reste à payer, <strong>{{ balance|fcfa:currency }}</strong>, deviendra la dette du client choisi.</p>
+</section>
+{% if not is_manager %}
+<p class="empty">Seuls un gérant ou le propriétaire peuvent mettre une note sur crédit. Demandez à un gérant.</p>
+{% else %}
+<div class="cards">
+  {% for r in rows %}
+  <div class="rowwrap" data-search="{{ r.c.name }} {{ r.c.phone }}">
+    <div class="rowcard static{% if not r.ok %} off{% endif %}">
+      <span class="dot t{{ r.c.name|badge_tone }}">{{ r.c.name|initials }}</span>
+      <span class="rc-text"><strong>{{ r.c.name }}</strong>
+        <span class="muted">{% if r.ok %}doit {{ r.owed|fcfa:currency }} · reste {{ r.available|fcfa:currency }}{% else %}{{ r.reason }}{% endif %}</span></span>
+    </div>
+    {% if r.ok %}
+    <form method="post" action="{% url 'web:sale_credit' sale.pk %}" onsubmit="return confirm('Mettre {{ balance|fcfa:currency }} sur le compte de {{ r.c.name|escapejs }} ?');">{% csrf_token %}
+      <input type="hidden" name="customer_id" value="{{ r.c.pk }}">
+      <button class="btn primary" type="submit">Choisir</button>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}
+  <p class="empty">Aucun client. <a href="{% url 'web:customer_new' %}">Enregistrez-en un</a> d'abord.</p>
+  {% endfor %}
+</div>
+<p class="empty nomatch" hidden>Aucun client ne correspond.</p>
+{% endif %}
+{% endblock %}

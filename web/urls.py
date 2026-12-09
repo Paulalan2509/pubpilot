@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import customer_views as cv
 from . import views
 
 app_name = 'web'
@@ -18,6 +19,27 @@ urlpatterns = [
          name='notification_read_all'),
     path('notifications/<uuid:note_id>/lue/', views.notification_read,
          name='notification_read'),
+
+    path('clients/', cv.customer_list, name='customer_list'),
+    path('clients/nouveau/', cv.customer_new, name='customer_new'),
+    path('clients/<uuid:customer_id>/', cv.customer_detail,
+         name='customer_detail'),
+    path('clients/<uuid:customer_id>/approuver/', cv.customer_approve,
+         name='customer_approve'),
+    path('clients/<uuid:customer_id>/conditions/', cv.customer_terms,
+         name='customer_terms'),
+    path('clients/<uuid:customer_id>/bloquer/', cv.customer_block,
+         name='customer_block'),
+    path('clients/<uuid:customer_id>/debloquer/', cv.customer_unblock,
+         name='customer_unblock'),
+    path('clients/<uuid:customer_id>/remboursement/', cv.customer_repay,
+         name='customer_repay'),
+    path('clients/<uuid:customer_id>/perte/', cv.customer_writeoff,
+         name='customer_writeoff'),
+    path('ventes/<uuid:sale_id>/credit/', cv.sale_credit_page,
+         name='sale_credit_page'),
+    path('ventes/<uuid:sale_id>/credit/valider/', cv.sale_credit,
+         name='sale_credit'),
 
     path('reglages/', views.settings_page, name='settings'),
     path('reglages/profil/', views.settings_profile,

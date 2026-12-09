@@ -61,6 +61,10 @@
   </form>
   {% endif %}
 
+  {% if items and balance > 0 %}
+  <a class="btn wide" href="{% url 'web:sale_credit_page' sale.pk %}">{% icon 'users' 18 %}Mettre le reste sur crédit</a>
+  {% endif %}
+
   {% if can_close %}
   <form hx-post="{% url 'web:sale_complete' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
     <button class="btn success big wide" type="submit">Clôturer la note</button>

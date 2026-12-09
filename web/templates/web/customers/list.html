@@ -1,0 +1,54 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Clients et crédit{% endblock %}
+{% block heading %}Clients et crédit{% endblock %}
+{% block search %}
+<label class="search"><span class="sr">Chercher un client</span>{% icon 'search' 18 %}
+  <input type="search" placeholder="Nom ou téléphone" data-filter=".rowwrap" autocomplete="off">
+</label>
+{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+{% if is_owner %}
+<section class="kpis">
+  <div class="kpi accent">
+    <span class="kpi-ico">{% icon 'users' 22 %}</span>
+    <div><p class="kpi-label">À recevoir des clients</p>
+      <p class="kpi-value">{{ total_owed|fcfa:request.pub.currency }}</p>
+      <p class="kpi-note">{% if total_overdue %}dont {{ total_overdue|fcfa:request.pub.currency }} en retard{% else %}aucun retard{% endif %}</p></div>
+  </div>
+</section>
+{% endif %}
+
+<div class="list-tools">
+  <div class="periods" role="group" aria-label="Filtrer">
+    {% for key, label in filters %}
+    <a href="?filtre={{ key }}" class="period{% if key == flt %} on{% endif %}">{{ label }}{% if key != 'tous' %} <span class="count-sm">{% for k, n in counts.items %}{% if k == key %}{{ n }}{% endif %}{% endfor %}</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+  <a class="btn primary" href="{% url 'web:customer_new' %}">{% icon 'plus' 18 %}Nouveau client</a>
+</div>
+
+<div class="cards">
+  {% for r in rows %}
+  <div class="rowwrap" data-search="{{ r.c.name }} {{ r.c.phone }}">
+    <a class="rowcard" href="{% url 'web:customer_detail' r.c.pk %}">
+      <span class="dot t{{ r.c.name|badge_tone }}">{{ r.c.name|initials }}</span>
+      <span class="rc-text"><strong>{{ r.c.name }}</strong>
+        <span class="muted">{{ r.c.phone }} ·
+          {% if r.c.status == 'PENDING' %}<span class="chip warn">À approuver</span>
+          {% elif r.c.status == 'BLOCKED' %}<span class="chip voided">Bloqué</span>
+          {% elif r.overdue %}<span class="chip voided">{{ r.days_late }} jour{{ r.days_late|pluralize }} de retard</span>
+          {% else %}<span class="chip completed">Crédit actif</span>{% endif %}</span></span>
+      <span class="amount{% if r.overdue %} late{% endif %}">{% if r.owed %}{{ r.owed|fcfa:request.pub.currency }}{% else %}<span class="muted">Rien dû</span>{% endif %}</span>
+    </a>
+    {% if r.reminder %}<a class="btn small wa" href="{{ r.reminder }}" target="_blank" rel="noopener">Relancer</a>{% endif %}
+  </div>
+  {% empty %}
+  <p class="empty">{% if flt == 'tous' %}Aucun client pour l'instant. Enregistrez le premier avec « Nouveau client ».{% else %}Aucun client dans cette liste.{% endif %}</p>
+  {% endfor %}
+</div>
+<p class="empty nomatch" hidden>Aucun client ne correspond.</p>
+{% endblock %}

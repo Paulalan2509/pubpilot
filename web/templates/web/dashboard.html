@@ -36,11 +36,11 @@
     </a>
     {% endif %}
     {% if is_owner %}
-    <div class="kpi">
+    <a class="kpi" href="{% url 'web:customer_list' %}?filtre=doivent">
       <span class="kpi-ico red">{% icon 'users' 22 %}</span>
       <div><p class="kpi-label">Crédit à recevoir</p><p class="kpi-value">{{ s.credit_outstanding|fcfa:currency }}</p>
         <p class="kpi-note">{% if s.overdue_customers %}{{ s.overdue_customers }} client{{ s.overdue_customers|pluralize }} en retard{% else %}aucun retard{% endif %}</p></div>
-    </div>
+    </a>
     <div class="kpi">
       <span class="kpi-ico blue">{% icon 'wallet' 22 %}</span>
       <div><p class="kpi-label">Dépenses</p><p class="kpi-value">{{ s.expenses_total|fcfa:currency }}</p>

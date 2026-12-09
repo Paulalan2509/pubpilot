@@ -1,0 +1,115 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block heading %}{{ c.name }}{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'web:customer_list' %}">← Clients</a></p>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+<div class="split">
+<div class="col">
+  <section class="card who-card">
+    <span class="dot big t{{ c.name|badge_tone }}">{{ c.name|initials }}</span>
+    <div><h2>{{ c.name }}</h2><p class="muted">{{ c.phone }}{% if c.notes %} · {{ c.notes }}{% endif %}</p></div>
+    {% if c.status == 'PENDING' %}<span class="chip warn">À approuver</span>
+    {% elif c.status == 'BLOCKED' %}<span class="chip voided">Bloqué</span>
+    {% else %}<span class="chip completed">Crédit actif</span>{% endif %}
+  </section>
+
+  <section class="kpis">
+    <div class="kpi accent"><span class="kpi-ico">{% icon 'wallet' 22 %}</span>
+      <div><p class="kpi-label">Doit</p><p class="kpi-value">{{ st.outstanding|fcfa:currency }}</p>
+        <p class="kpi-note">limite {{ st.credit_limit|fcfa:currency }} · reste {{ st.available_credit|fcfa:currency }}</p></div></div>
+    {% if st.overdue %}
+    <div class="kpi"><span class="kpi-ico red">{% icon 'alert' 22 %}</span>
+      <div><p class="kpi-label">En retard</p><p class="kpi-value">{{ st.overdue|fcfa:currency }}</p></div></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Notes à rembourser</h2>
+      {% if share_url %}<a class="btn small wa" href="{{ share_url }}" target="_blank" rel="noopener">Envoyer le relevé</a>{% endif %}</div>
+    {% for b in st.bills %}
+    <div class="line debt">
+      <span><strong>Note n°{{ b.bill_number }}</strong><br>
+        <span class="muted">échéance {{ b.due_date|date:"d/m/Y" }}{% if b.overdue %} · <span class="late">en retard</span>{% endif %}</span></span>
+      <b>{{ b.balance|fcfa:currency }}</b>
+    </div>
+    {% if is_owner %}
+    <details class="inline-more">
+      <summary>Passer en perte</summary>
+      <form method="post" action="{% url 'web:customer_writeoff' c.pk %}">{% csrf_token %}
+        <input type="hidden" name="sale_id" value="{{ b.sale_id }}">
+        <div class="two">
+          <label>Montant (vide = tout)<input name="amount" inputmode="decimal"></label>
+          <label>Motif (obligatoire)<input name="reason" required></label>
+        </div>
+        <button class="btn danger small" type="submit">Passer en perte</button>
+      </form>
+    </details>
+    {% endif %}
+    {% empty %}
+    <p class="empty">Ce client ne doit rien.</p>
+    {% endfor %}
+  </section>
+</div>
+
+<aside class="rail">
+  {% if st.outstanding and is_manager %}
+  <section class="card">
+    <div class="card-head"><h2>Encaisser un remboursement</h2></div>
+    <form class="pay" method="post" action="{% url 'web:customer_repay' c.pk %}">{% csrf_token %}
+      <input type="hidden" name="key" value="{{ repay_key }}">
+      <fieldset class="methods">
+        <legend>Mode de paiement</legend>
+        <label><input type="radio" name="method" value="CASH" checked><span>Espèces</span></label>
+        <label><input type="radio" name="method" value="MTN_MOMO"><span>MTN MoMo</span></label>
+        <label><input type="radio" name="method" value="ORANGE_MOMO"><span>Orange Money</span></label>
+      </fieldset>
+      <label>Montant
+        <input name="amount" inputmode="decimal" value="{{ st.outstanding|plain }}" required>
+      </label>
+      <label class="only-cash">Argent reçu
+        <input name="amount_received" inputmode="decimal" placeholder="Facultatif">
+      </label>
+      <p class="change only-cash" aria-live="polite"></p>
+      <label class="only-momo">Référence de la transaction
+        <input name="reference" autocapitalize="characters" autocomplete="off">
+      </label>
+      <button class="btn primary big wide" type="submit">Encaisser</button>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if is_owner %}
+  <section class="card">
+    <div class="card-head"><h2>Crédit</h2></div>
+    {% if c.status == 'PENDING' %}
+    <form method="post" action="{% url 'web:customer_approve' c.pk %}">{% csrf_token %}
+      <label>Limite de crédit (FCFA)<input name="credit_limit" inputmode="decimal" required></label>
+      <label>Délai de paiement (jours)<input name="credit_term_days" inputmode="numeric" value="{{ term_default }}" required></label>
+      <button class="btn primary" type="submit">Approuver le crédit</button>
+    </form>
+    {% else %}
+    <form method="post" action="{% url 'web:customer_terms' c.pk %}">{% csrf_token %}
+      <label>Limite (FCFA)<input name="credit_limit" inputmode="decimal" value="{{ c.credit_limit|plain }}"></label>
+      <label>Délai (jours)<input name="credit_term_days" inputmode="numeric" value="{{ c.credit_term_days }}"></label>
+      <label>Motif du changement<input name="reason" required></label>
+      <button class="btn" type="submit">Modifier</button>
+    </form>
+    <details class="inline-more">
+      <summary>{% if c.status == 'BLOCKED' %}Débloquer{% else %}Bloquer ce client{% endif %}</summary>
+      <form method="post" action="{% if c.status == 'BLOCKED' %}{% url 'web:customer_unblock' c.pk %}{% else %}{% url 'web:customer_block' c.pk %}{% endif %}">{% csrf_token %}
+        <label>Motif (obligatoire)<input name="reason" required></label>
+        <button class="btn {% if c.status != 'BLOCKED' %}danger{% endif %} small" type="submit">{% if c.status == 'BLOCKED' %}Débloquer{% else %}Bloquer{% endif %}</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+  {% elif c.status == 'PENDING' %}
+  <section class="card"><p class="muted">Le propriétaire doit approuver ce client avant tout crédit.</p></section>
+  {% endif %}
+</aside>
+</div>
+{% endblock %}
