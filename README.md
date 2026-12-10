@@ -3,7 +3,7 @@
 > **Project status:** Active development\
 > **Current checkpoint:** Stages 8 to 14 complete (services) and Stage 15
 > screens under way: sign-in, pub switcher, sales, dashboard,
-> notifications inbox, owner settings and setup (15a to 15d). Screens for
+> notifications inbox, owner settings and setup (15a to 15f). Screens for
 > customers and credit are next\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
@@ -1351,7 +1351,7 @@ updated.
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-08 (Stage 15d). This document reflects the latest project
+*Last updated: 2026-12-10 (Stage 15f). This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
