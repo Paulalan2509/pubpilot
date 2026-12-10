@@ -596,6 +596,48 @@ relying on idempotency keys.
     history, team (add manager/employee, withdraw or restore access);
     first-steps checklist on the owner's dashboard; static files carry a
     `?v=` stamp so browsers never keep an old stylesheet.
+- # Stage 15f — Le circuit serveuse → caisse
+
+## Le flux
+1. **La serveuse** ouvre une note et ajoute les articles. Elle appuie sur **« Envoyer à la caisse »**.
+   Cela crée un **bon de commande numéroté** (n° par bar) avec *seulement les nouveaux articles*.
+   Elle peut continuer à ajouter à la même note : le prochain envoi crée un nouveau bon.
+2. **La caissière** voit le bon dans **« Bons à imprimer »** (la liste se met à jour toute seule toutes les 10 s), l'imprime et le remet à la serveuse, qui le porte au bar.
+3. Quand le client veut payer, la caissière imprime la **facture provisoire** (« NON ACQUITTÉE », sans numéro propre, montrant le n° de note et le total). La serveuse la remet au client. Chaque impression est comptée et enregistrée ; une réimpression est marquée « DUPLICATA ».
+4. Le client paie : la caissière enregistre **un ou plusieurs paiements** (espèces, MTN, Orange) puis **clôture la note**. Le **reçu** est la facture définitive (ticket 80 mm ou A4, ou partage WhatsApp).
+
+## Qui peut quoi
+| | Serveur(se) | Caissier(ère) | Gérant / Admin |
+|---|---|---|---|
+| Ouvrir une note, ajouter, **envoyer à la caisse** | oui (ses notes) | oui | oui |
+| Retirer un article **non envoyé** | oui | oui | oui |
+| Retirer un article **déjà envoyé** | **non** | oui, avec motif (journalisé) | oui, avec motif |
+| Encaisser, clôturer, imprimer bons et facture provisoire | **non** | oui | oui |
+| Vente à crédit, remboursement, annulation | non | non | oui |
+| Voir les notes des autres | **non** (seulement les siennes) | toutes | toutes |
+
+La serveuse voit l'état de chaque note : *À envoyer · Envoyée en caisse · En attente de paiement · Payée*, et le total de **ses** ventes (les notes qu'elle a ouvertes, même clôturées par la caissière).
+
+## Paiement partagé (ex. addition de 4 000)
+2 000 en espèces, puis 2 000 par MTN ou Orange avec sa référence : deux paiements sur la même note. La note ne se clôture qu'une fois le total réglé ; le reçu liste les deux paiements. Le stock ne sort qu'à la clôture.
+
+## Impression
+Depuis le navigateur, sans logiciel : boutons **Ticket 80 mm** / **A4** (le choix est mémorisé sur l'appareil), **Imprimer**, **WhatsApp**. Noir sur blanc, adapté aux imprimantes thermiques. Le bon de commande n'affiche aucun prix.
+Astuce tablette : dans la boîte d'impression, choisir l'imprimante de tickets ; si elle a des marges, régler « Marges : aucune ».
+
+## Changements techniques
+- Nouveau rôle `CASHIER` (« Caissier(ère) ») ; `EMPLOYEE` s'affiche « Serveur(se) ». Le propriétaire crée une caissière dans **Réglages → Équipe**.
+- Modèle `OrderSlip` ; `SaleItem.order_slip` ; `Sale.provisional_print_count` / `provisional_printed_at`.
+- Services : `sales/order_services.py` (`send_order`, `pending_slips`, `print_slip`, `provisional_invoice`, `note_status`), `sales/roles.py`.
+- `record_payment` et `complete_sale` : caissier, gérant, administrateur seulement. Une serveuse ne peut agir que sur ses propres notes.
+- Tableau de bord : « ses ventes » = notes ouvertes par la serveuse.
+- Audit : `order.sent`, `order.slip_printed`, `invoice.provisional_printed`, et retrait d'un article envoyé (avec motif).
+- **Migrations** : `accounts/0004_cashier_and_order_slips`, `sales/0005_cashier_and_order_slips`.
+
+## Limites connues
+- Les messages d'erreur de certains services restent en anglais.
+- L'impression passe par la boîte de dialogue du navigateur (pas d'impression silencieuse ESC/POS).
+- Le bon et la facture provisoire ne sont pas des documents fiscaux (pas de NIU/TVA).
 
 **Screens still to build, in the agreed order:** customers and credit,
 expenses and cash movements, daily closing, catalogue and deliveries,
