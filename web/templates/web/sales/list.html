@@ -25,6 +25,8 @@
     </form>
   </section>
 
+  {% if is_payer %}{% include 'web/sales/_queue.html' %}{% endif %}
+
   <section>
     <h2 class="sec">Notes ouvertes <span class="count">{{ open_sales|length }}</span></h2>
     <div class="cards">
@@ -33,7 +35,7 @@
     <a class="rowcard" href="{% url 'web:sale_detail' sale.pk %}">
       <span class="dot t{{ sale.table_name|default:sale.number|badge_tone }}">{% if sale.table_name %}{{ sale.table_name|initials }}{% else %}{{ sale.number }}{% endif %}</span>
       <span class="rc-text"><strong>Note n°{{ sale.number }}</strong>
-        <span class="muted">{% if sale.table_name %}{{ sale.table_name }} · {% endif %}{{ sale.opened_by.get_username }}</span></span>
+        <span class="muted">{% if sale.table_name %}{{ sale.table_name }} · {% endif %}{{ sale.opened_by.get_username }} · <span class="chip state-{{ sale.state }}">{{ sale.state_label }}</span></span></span>
       <span class="amount">{{ sale.total_amount|fcfa:request.pub.currency }}</span>
     </a>
     {% if sale.total_amount == 0 %}

@@ -17,7 +17,8 @@ METHODS = {
     'MTN_MOMO': 'MTN MoMo',
     'ORANGE_MOMO': 'Orange Money',
 }
-ROLES = {'OWNER': 'Propriétaire', 'MANAGER': 'Gérant', 'EMPLOYEE': 'Employé'}
+ROLES = {'OWNER': 'Propriétaire', 'MANAGER': 'Gérant', 'EMPLOYEE': 'Serveur(se)',
+         'CASHIER': 'Caissier(ère)'}
 STATUSES = {
     'OPEN': 'Ouverte', 'COMPLETED': 'Payée', 'VOIDED': 'Annulée',
 }

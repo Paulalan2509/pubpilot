@@ -1,0 +1,34 @@
+{% extends 'web/print/base.html' %}
+{% load ui %}
+{% block title %}Facture provisoire · note n°{{ doc.sale_number }}{% endblock %}
+{% block doc %}
+<article class="doc">
+  <h1>{{ doc.pub_name }}</h1>
+  {% if doc.pub_address %}<p class="addr">{{ doc.pub_address }}{% if doc.pub_phone %} · Tél {{ doc.pub_phone }}{% endif %}</p>{% endif %}
+  <p class="kind">FACTURE PROVISOIRE</p>
+  <p class="stamp">NON ACQUITTÉE</p>
+  {% if doc.reprint %}<p class="stamp small">DUPLICATA · impression {{ doc.print_count }}</p>{% endif %}
+  <dl class="meta">
+    <div><dt>Note</dt><dd>n° {{ doc.sale_number }}</dd></div>
+    {% if doc.table_name %}<div><dt>Table</dt><dd>{{ doc.table_name }}</dd></div>{% endif %}
+    {% if doc.waitress %}<div><dt>Serveur(se)</dt><dd>{{ doc.waitress }}</dd></div>{% endif %}
+    <div><dt>Date</dt><dd>{{ doc.printed_at|date:"d/m/Y H:i" }}</dd></div>
+  </dl>
+  <table class="items">
+    <tbody>
+    {% for i in doc.items %}
+      <tr><td class="q">{{ i.quantity|qty }} ×</td><td>{{ i.name }} <span class="unit">({{ i.unit }})</span></td>
+        <td class="n">{{ i.line_total|fcfa:doc.currency }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <dl class="sums">
+    <div class="total"><dt>TOTAL</dt><dd>{{ doc.total|fcfa:doc.currency }}</dd></div>
+    {% if doc.paid %}
+    <div><dt>Déjà payé</dt><dd>{{ doc.paid|fcfa:doc.currency }}</dd></div>
+    <div class="total"><dt>Reste à payer</dt><dd>{{ doc.balance|fcfa:doc.currency }}</dd></div>
+    {% endif %}
+  </dl>
+  <p class="foot">Ce document n'est pas un reçu. Le paiement se fait à la caisse.</p>
+</article>
+{% endblock %}

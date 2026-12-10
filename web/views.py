@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -27,7 +28,17 @@ from dashboard.services import (
     today_snapshot,
 )
 from sales import credit_math
-from sales.models import Sale, SaleItem
+from sales.models import OrderSlip, Sale, SaleItem
+from sales.order_services import (
+    NOTE_STATUS_LABELS,
+    note_status,
+    pending_slips,
+    print_slip,
+    provisional_invoice,
+    render_provisional_text,
+    render_slip_text,
+    send_order,
+)
 from sales.payment_services import (
     build_receipt,
     record_payment,
@@ -43,7 +54,7 @@ from sales.services import (
 )
 
 from . import lockout
-from .access import is_manager_or_owner, pub_required
+from .access import is_manager_or_owner, is_payer, pub_required
 
 
 def _uuid_or_none(value):
@@ -155,27 +166,57 @@ def manifest(request):
 # -------------------------------------------------------------------- sales
 
 def _get_sale(request, sale_id):
-    """A bill of the current pub only; anything else is a 404."""
-    return get_object_or_404(Sale, pk=sale_id, pub=request.pub)
+    """
+    A bill of the current pub only; anything else is a 404. A waitress
+    only ever sees the notes she opened herself.
+    """
+    sale = get_object_or_404(Sale, pk=sale_id, pub=request.pub)
+    if (request.membership.role == PubMembership.Role.EMPLOYEE
+            and sale.opened_by_id != request.user.pk):
+        raise Http404
+    return sale
+
+
+def _with_status(sales):
+    """Attach the waitress-facing status to each note of a list."""
+    for sale in sales:
+        sale.state = note_status(
+            status=sale.status, unsent=sale.n_unsent, sent=sale.n_sent,
+            provisional_prints=sale.provisional_print_count,
+        )
+        sale.state_label = NOTE_STATUS_LABELS[sale.state]
+    return sales
+
+
+def _annotated(qs):
+    return qs.annotate(
+        n_unsent=Count('items', filter=Q(items__order_slip__isnull=True)),
+        n_sent=Count('items', filter=Q(items__order_slip__isnull=False)),
+    )
 
 
 @pub_required
 def sale_list(request):
-    open_sales = (
-        Sale.objects.filter(pub=request.pub, status=Sale.Status.OPEN)
+    waitress = request.membership.role == PubMembership.Role.EMPLOYEE
+    mine = {'opened_by': request.user} if waitress else {}
+    open_sales = _with_status(list(_annotated(
+        Sale.objects.filter(
+            pub=request.pub, status=Sale.Status.OPEN, **mine)
         .select_related('opened_by').order_by('-opened_at')
-    )
-    open_sales = list(open_sales)
-    recent = (
+    )))
+    recent = _with_status(list(_annotated(
         Sale.objects.filter(
             pub=request.pub,
-            status__in=[Sale.Status.COMPLETED, Sale.Status.VOIDED],
+            status__in=[Sale.Status.COMPLETED, Sale.Status.VOIDED], **mine,
         )
-        .select_related('receipt').order_by('-completed_at', '-opened_at')[:15]
-    )
+        .select_related('receipt').order_by('-completed_at', '-opened_at')
+    )[:15]))
     today = today_snapshot(pub_id=request.pub.pk, user=request.user)
     return render(request, 'web/sales/list.html', {
         'today': today,
+        'is_payer': is_payer(request.membership),
+        'slips': (pending_slips(pub_id=request.pub.pk, user=request.user)
+                  if is_payer(request.membership) else []),
         'open_sales': open_sales,
         'recent': recent,
         'new_key': uuid4(),
@@ -223,7 +264,8 @@ def _group_lines(items):
     """
     groups = {}
     for item in items:
-        key = (item.product_unit_id, item.unit_price)
+        sent = item.order_slip_id is not None
+        key = (item.product_unit_id, item.unit_price, sent)
         line = groups.get(key)
         if line is None:
             groups[key] = {
@@ -234,6 +276,7 @@ def _group_lines(items):
                 'quantity': item.quantity,
                 'line_total': item.line_total,
                 'last_id': item.pk,
+                'sent': sent,
                 'flash': False,
             }
         else:
@@ -243,18 +286,33 @@ def _group_lines(items):
     return list(groups.values())
 
 
-def _sale_context(request, sale, errors=None, oob=False, form=None):
-    items = list(sale.items.all())
+def _sale_context(request, sale, errors=None, oob=False, form=None,
+                  notices=None):
+    items = list(sale.items.select_related('order_slip'))
     lines = _group_lines(items)
     paid = credit_math.net_paid(sale)
     balance = sale.total_amount - paid
+    unsent = sum(1 for i in items if i.order_slip_id is None)
+    state = note_status(
+        status=sale.status, unsent=unsent, sent=len(items) - unsent,
+        provisional_prints=sale.provisional_print_count,
+    )
+    payer = is_payer(request.membership)
     return {
         'sale': sale,
         'items': items,
         'lines': lines,
+        'unsent_lines': [l for l in lines if not l['sent']],
+        'sent_lines': [l for l in lines if l['sent']],
+        'n_unsent': unsent,
+        'state': state,
+        'state_label': NOTE_STATUS_LABELS[state],
+        'is_payer': payer,
+        'slips': list(sale.slips.all()) if payer else [],
+        'notices': notices or [],
         'paid': paid,
         'balance': balance,
-        'can_close': bool(items) and balance == 0,
+        'can_close': payer and bool(items) and balance == 0,
         'pay_key': uuid4(),
         'errors': errors or [],
         'oob': oob,
@@ -263,11 +321,12 @@ def _sale_context(request, sale, errors=None, oob=False, form=None):
     }
 
 
-def _render_panel(request, sale, errors=None, form=None):
+def _render_panel(request, sale, errors=None, form=None, notices=None):
     sale.refresh_from_db()
     return render(
         request, 'web/sales/_panel.html',
-        _sale_context(request, sale, errors, oob=True, form=form),
+        _sale_context(request, sale, errors, oob=True, form=form,
+                      notices=notices),
     )
 
 
@@ -279,7 +338,8 @@ def sale_detail(request, sale_id):
     if sale.status != Sale.Status.OPEN:
         return redirect('web:sale_receipt', sale_id=sale.pk)
     context = _sale_context(request, sale)
-    context['can_cancel_with_items'] = is_manager_or_owner(request.membership)
+    context['can_cancel_with_items'] = (
+        request.membership.role != PubMembership.Role.EMPLOYEE)
     context['errors'] = request.session.pop('flash_errors', [])
     context['tiles'] = _tiles(request.pub)
     return render(request, 'web/sales/detail.html', context)
@@ -309,7 +369,10 @@ def sale_remove_item(request, sale_id, item_id):
     item = get_object_or_404(SaleItem, pk=item_id, sale=sale)
     errors = []
     try:
-        remove_sale_item(item_id=item.pk, user=request.user)
+        remove_sale_item(
+            item_id=item.pk, user=request.user,
+            reason=request.POST.get('reason', ''),
+        )
     except ValidationError as exc:
         errors = _errors(exc)
     return _render_panel(request, sale, errors)
@@ -356,6 +419,85 @@ def sale_complete(request, sale_id):
         response['HX-Redirect'] = target
         return response
     return redirect(target)
+
+
+@pub_required
+@require_POST
+def sale_send(request, sale_id):
+    """The waitress sends the new items to the cashier on a numbered slip."""
+    sale = _get_sale(request, sale_id)
+    try:
+        slip = send_order(sale_id=sale.pk, user=request.user)
+    except ValidationError as exc:
+        return _render_panel(request, sale, _errors(exc))
+    return _render_panel(
+        request, sale,
+        notices=[f'Envoyé à la caisse : bon n°{slip.number}.'],
+    )
+
+
+def _print_page(request, template, context, status=200):
+    fmt = request.POST.get('format') or request.GET.get('format') or ''
+    context['fmt'] = 'a4' if fmt == 'a4' else 'ticket'
+    context['explicit'] = bool(fmt)
+    return render(request, template, context, status=status)
+
+
+@pub_required
+@require_POST
+def slip_queue_print(request, slip_id):
+    """Print an order slip (counts the print). Cashier, manager, owner."""
+    slip = get_object_or_404(OrderSlip, pk=slip_id, pub=request.pub)
+    try:
+        data = print_slip(slip_id=slip.pk, user=request.user)
+    except ValidationError as exc:
+        request.session['flash_errors'] = _errors(exc)
+        return redirect('web:sale_list')
+    text = render_slip_text(data)
+    return _print_page(request, 'web/print/slip.html', {
+        'doc': data, 'text': text,
+        'whatsapp_url': 'https://wa.me/?text=' + quote(text),
+        'back': request.POST.get('back') or reverse('web:sale_list'),
+    })
+
+
+@pub_required
+@require_POST
+def sale_provisional(request, sale_id):
+    """Print the provisional invoice (counts the print)."""
+    sale = _get_sale(request, sale_id)
+    try:
+        data = provisional_invoice(sale_id=sale.pk, user=request.user)
+    except ValidationError as exc:
+        request.session['flash_errors'] = _errors(exc)
+        return redirect('web:sale_detail', sale_id=sale.pk)
+    text = render_provisional_text(data)
+    return _print_page(request, 'web/print/provisional.html', {
+        'doc': data, 'text': text,
+        'whatsapp_url': 'https://wa.me/?text=' + quote(text),
+        'back': reverse('web:sale_detail', args=[sale.pk]),
+    })
+
+
+@pub_required
+def slip_queue(request):
+    """The cashier's list of slips waiting to be printed (polled)."""
+    if not is_payer(request.membership):
+        raise Http404
+    return render(request, 'web/sales/_queue.html', {
+        'slips': pending_slips(pub_id=request.pub.pk, user=request.user),
+    })
+
+
+@pub_required
+def sale_receipt_print(request, sale_id):
+    """The final invoice (receipt), laid out for 80 mm or A4."""
+    sale = _get_sale(request, sale_id)
+    if sale.status in (Sale.Status.OPEN, Sale.Status.CANCELLED):
+        return redirect('web:sale_detail', sale_id=sale.pk)
+    context = _receipt_context(request, sale)
+    context['back'] = reverse('web:sale_receipt', args=[sale.pk])
+    return _print_page(request, 'web/print/receipt.html', context)
 
 
 def _receipt_context(request, sale, errors=None):
@@ -582,7 +724,8 @@ def _settings_page(request, errors=None, form=None, section='', status=200):
         'form': form or {},
         'section': section,
         'roles': [(PubMembership.Role.MANAGER, 'Gérant'),
-                  (PubMembership.Role.EMPLOYEE, 'Employé')],
+                  (PubMembership.Role.CASHIER, 'Caissier(ère)'),
+                  (PubMembership.Role.EMPLOYEE, 'Serveur(se)')],
     }, status=status)
 
 

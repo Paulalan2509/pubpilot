@@ -1,0 +1,26 @@
+{% load ui %}<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Impression{% endblock %}</title>
+  <link rel="stylesheet" href="{% static_v 'web/print.css' %}">
+  <style id="page-size">@page { size: 80mm auto; margin: 3mm; }</style>
+</head>
+<body class="fmt-{{ fmt }}" data-fmt="{{ fmt }}" data-explicit="{% if explicit %}1{% endif %}" data-auto="1">
+  <header class="toolbar noprint">
+    <a class="back" href="{{ back }}">← Retour</a>
+    <div class="seg" role="group" aria-label="Format du papier">
+      <button type="button" data-set-format="ticket">Ticket 80 mm</button>
+      <button type="button" data-set-format="a4">A4</button>
+    </div>
+    <button type="button" class="go" data-print>Imprimer</button>
+    {% if whatsapp_url %}<a class="wa" href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+  </header>
+  <main class="sheet">
+    {% block doc %}{% endblock %}
+  </main>
+  <script src="{% static_v 'web/print.js' %}"></script>
+</body>
+</html>

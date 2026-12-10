@@ -46,14 +46,14 @@ class DashBase(CreditTestBase, FinanceBase):
             pub=self.pub, recipient=user or self.owner)
         return qs.filter(kind=kind) if kind else qs
 
-    def sell(self, qty='3', method=CASH, ref='', user=None):
-        sale = self.new_sale()
+    def sell(self, qty='3', method=CASH, ref='', user=None, opener=None):
+        sale = self.new_sale(user=opener)
         self.add(sale, qty=qty)
         record_payment(
-            sale_id=sale.pk, user=self.employee, method=method,
+            sale_id=sale.pk, user=self.cashier, method=method,
             amount=str(1000 * int(qty)), reference=ref,
         )
-        return complete_sale(sale_id=sale.pk, user=user or self.employee)
+        return complete_sale(sale_id=sale.pk, user=user or self.cashier)
 
     def close(self, cash='0', mtn='0', orange='0', reasons=None, user=None):
         return close_day(
@@ -437,7 +437,7 @@ class RoleScopeTests(DashBase):
 
     def test_employee_sees_only_own_sales(self):
         self.sell('2')                                   # by employee
-        self.sell('3', user=self.manager)                # completed by manager
+        self.sell('3', opener=self.manager)              # a manager's note
         s = self.summary(user=self.employee)
         self.assertEqual(s['sales_count'], 1)
         self.assertEqual(s['sales_total'], D('2000'))

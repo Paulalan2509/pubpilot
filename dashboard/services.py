@@ -7,7 +7,8 @@ always matches them. Nothing here changes any data.
 What each role sees:
 - owner: everything
 - manager: sales, open bills, low stock
-- employee: only their own sales
+- cashier: like a manager for sales and open bills, nothing else
+- employee (waitress): only the notes she opened
 """
 
 from datetime import datetime, time, timedelta
@@ -102,7 +103,7 @@ def _sales_figures(pub, first, last, *, only_user=None):
         'completed_at', first, last,
     )
     if only_user is not None:
-        sales = sales.filter(completed_by=only_user)
+        sales = sales.filter(opened_by=only_user)
     totals = sales.aggregate(n=Count('pk'), total=Sum('total_amount'),
                              credit=Sum('credit_amount'))
     return {
@@ -309,7 +310,7 @@ def daily_sales_series(*, pub_id, user, days=7):
         'completed_at', first, last,
     )
     if membership.role == R.EMPLOYEE:
-        sales = sales.filter(completed_by=user)
+        sales = sales.filter(opened_by=user)
     rows = {
         row['day']: row for row in sales.annotate(
             day=TruncDate('completed_at', tzinfo=tz),

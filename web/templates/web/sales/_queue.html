@@ -1,0 +1,17 @@
+{% load ui %}<div id="queue" hx-get="{% url 'web:slip_queue' %}" hx-trigger="every 10s" hx-swap="outerHTML">
+  <h2 class="sec">Bons à imprimer <span class="count">{{ slips|length }}</span></h2>
+  <div class="cards">
+  {% for slip in slips %}
+    <div class="rowcard slipcard">
+      <span class="dot t{{ slip.sale.number|badge_tone }}">{{ slip.number }}</span>
+      <span class="rc-text"><strong>Bon n°{{ slip.number }} · Note n°{{ slip.sale.number }}</strong>
+        <span class="muted">{% if slip.sale.table_name %}{{ slip.sale.table_name }} · {% endif %}{{ slip.created_by.get_username }} · {{ slip.items.all|length }} article{{ slip.items.all|length|pluralize }}</span></span>
+      <form method="post" action="{% url 'web:slip_print' slip.pk %}">{% csrf_token %}
+        <button class="btn primary small" type="submit">{% icon 'receipt' 16 %}Imprimer</button>
+      </form>
+    </div>
+  {% empty %}
+    <p class="empty">Aucun bon en attente.</p>
+  {% endfor %}
+  </div>
+</div>

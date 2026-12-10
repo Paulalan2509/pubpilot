@@ -471,3 +471,27 @@ input.swatch { padding: 4px; height: 54px; cursor: pointer; }
 .line.debt > span { flex: 1; }
 .line.debt > b { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 .who-card h2 { margin-bottom: 2px; }
+
+/* ---- Stage 15f: order slips, till, note states ---- */
+.bill-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.bill-head .chip { font-size: .72rem; }
+.chip.state-draft, .chip.state-to_send { background: var(--amber-bg); color: var(--amber); }
+.chip.state-sent { background: var(--soft); color: var(--ink); }
+.chip.state-awaiting { background: var(--wine); color: #fff; }
+.chip.state-paid { background: var(--ok-bg); color: var(--ok); }
+.chip.state-empty, .chip.state-voided { background: var(--soft); color: var(--muted); }
+.sub { display: flex; align-items: center; gap: 6px; margin: 14px 0 2px; font-size: .86rem; font-weight: 800; color: var(--muted); }
+.lines.sent .what strong { font-weight: 700; }
+.lines.sent li { background: linear-gradient(90deg, var(--soft), transparent 40%); padding-inline: 8px; border-radius: 10px; }
+.sent-remove { grid-column: 1 / -1; font-size: .84rem; }
+.sent-remove summary { cursor: pointer; color: var(--muted); padding: 2px 0; min-height: 28px; }
+.sent-remove form { display: flex; gap: 8px; margin-top: 6px; }
+.sent-remove input { flex: 1; min-width: 0; }
+.print-actions { margin-top: 10px; }
+.slips { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.slips li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.slips form { margin: 0; }
+.hint.wait { background: var(--soft); border-radius: 12px; padding: 10px 12px; font-weight: 600; }
+.slipcard { align-items: center; }
+.slipcard form { margin: 0; }
+#queue { margin-bottom: 6px; }

@@ -213,7 +213,7 @@ class SaleScreenTests(WebBase):
 
     def setUp(self):
         super().setUp()
-        self.c = self.login(self.employee)
+        self.c = self.login(self.cashier)
 
     def test_detail_shows_product_tiles_and_prices(self):
         sale = self.bill(items=0)
@@ -305,7 +305,7 @@ class SaleScreenTests(WebBase):
         sale = self.bill(items=1)
         self.pay(sale)
         from sales.services import complete_sale
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         r = self.c.get(self.url('sale_detail', sale))
         self.assertRedirects(r, self.url('sale_receipt', sale),
                              fetch_redirect_response=False)
@@ -366,7 +366,7 @@ class ReceiptScreenTests(WebBase):
         sale = self.bill(items=2)
         self.pay(sale)
         from sales.services import complete_sale
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         sale.refresh_from_db()
         return sale
 
@@ -540,10 +540,10 @@ class RefinementTests(WebBase):
 
     def test_paid_bill_has_no_steppers(self):
         sale = self.bill(items=2)
-        self.login(self.employee).post(self.url('sale_pay', sale), {
+        self.login(self.cashier).post(self.url('sale_pay', sale), {
             'method': 'CASH', 'amount': str(sale.total_amount),
             'key': str(uuid4())})
-        r = self.login(self.employee).get(self.url('sale_detail', sale))
+        r = self.login(self.cashier).get(self.url('sale_detail', sale))
         self.assertNotContains(r, 'class="stepper"')
 
     def test_sales_screen_uses_light_snapshot_and_few_queries(self):

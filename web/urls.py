@@ -66,4 +66,14 @@ urlpatterns = [
     path('ventes/<uuid:sale_id>/supprimer/', views.sale_cancel,
          name='sale_cancel'),
     path('ventes/<uuid:sale_id>/annuler/', views.sale_void, name='sale_void'),
+
+    # Order slips, provisional invoice, printing
+    path('ventes/<uuid:sale_id>/envoyer/', views.sale_send, name='sale_send'),
+    path('ventes/<uuid:sale_id>/facture-provisoire/',
+         views.sale_provisional, name='sale_provisional'),
+    path('ventes/<uuid:sale_id>/recu/imprimer/', views.sale_receipt_print,
+         name='sale_receipt_print'),
+    path('caisse/bons/', views.slip_queue, name='slip_queue'),
+    path('caisse/bons/<uuid:slip_id>/imprimer/', views.slip_queue_print,
+         name='slip_print'),
 ]

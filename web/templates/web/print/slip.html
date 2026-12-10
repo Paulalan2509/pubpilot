@@ -1,0 +1,25 @@
+{% extends 'web/print/base.html' %}
+{% load ui %}
+{% block title %}Bon n°{{ doc.slip_number }}{% endblock %}
+{% block doc %}
+<article class="doc">
+  <h1>{{ doc.pub_name }}</h1>
+  <p class="kind">BON DE COMMANDE</p>
+  <p class="number">n° {{ doc.slip_number }}</p>
+  {% if doc.reprint %}<p class="stamp small">DUPLICATA · impression {{ doc.print_count }}</p>{% endif %}
+  <dl class="meta">
+    <div><dt>Note</dt><dd>n° {{ doc.sale_number }}</dd></div>
+    {% if doc.table_name %}<div><dt>Table</dt><dd>{{ doc.table_name }}</dd></div>{% endif %}
+    {% if doc.waitress %}<div><dt>Serveur(se)</dt><dd>{{ doc.waitress }}</dd></div>{% endif %}
+    <div><dt>Date</dt><dd>{{ doc.created_at|date:"d/m/Y H:i" }}</dd></div>
+  </dl>
+  <table class="items slip-items">
+    <tbody>
+    {% for i in doc.items %}
+      <tr><td class="q">{{ i.quantity|qty }} ×</td><td>{{ i.name }} <span class="unit">({{ i.unit }})</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="foot">Ce bon n'est pas une facture.</p>
+</article>
+{% endblock %}

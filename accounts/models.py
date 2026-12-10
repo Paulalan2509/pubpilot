@@ -30,7 +30,8 @@ class PubMembership(models.Model):
     class Role(models.TextChoices):
         OWNER = 'OWNER', 'Administrateur'
         MANAGER = 'MANAGER', 'Gérant'
-        EMPLOYEE = 'EMPLOYEE', 'Employé'
+        EMPLOYEE = 'EMPLOYEE', 'Serveur(se)'
+        CASHIER = 'CASHIER', 'Caissier(ère)'
 
     pub = models.ForeignKey(
         'core.Pub',

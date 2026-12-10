@@ -1,0 +1,35 @@
+{% extends 'web/print/base.html' %}
+{% load ui %}
+{% block title %}Reçu n°{{ receipt.receipt_number }}{% endblock %}
+{% block doc %}
+<article class="doc">
+  <h1>{{ receipt.pub_name }}</h1>
+  {% if receipt.pub_address %}<p class="addr">{{ receipt.pub_address }}{% if receipt.pub_phone %} · Tél {{ receipt.pub_phone }}{% endif %}</p>{% endif %}
+  <p class="kind">REÇU</p>
+  <p class="number">n° {{ receipt.receipt_number }}</p>
+  {% if receipt.status == 'VOIDED' %}<p class="stamp">VENTE ANNULÉE</p>{% endif %}
+  <dl class="meta">
+    <div><dt>Note</dt><dd>n° {{ receipt.bill_number }}</dd></div>
+    {% if receipt.table_name %}<div><dt>Table</dt><dd>{{ receipt.table_name }}</dd></div>{% endif %}
+    {% if receipt.customer_name %}<div><dt>Client</dt><dd>{{ receipt.customer_name }}</dd></div>{% endif %}
+    <div><dt>Date</dt><dd>{{ receipt.issued_at|date:"d/m/Y H:i" }}</dd></div>
+  </dl>
+  <table class="items">
+    <tbody>
+    {% for i in receipt.items %}
+      <tr><td class="q">{{ i.quantity|qty }} ×</td><td>{{ i.name }} <span class="unit">({{ i.unit }})</span></td>
+        <td class="n">{{ i.line_total|fcfa:receipt.currency }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <dl class="sums">
+    <div class="total"><dt>TOTAL</dt><dd>{{ receipt.total|fcfa:receipt.currency }}</dd></div>
+    {% for p in receipt.payments %}
+    <div><dt>{{ p.method|method_label }}{% if p.kind == 'REFUND' %} (remboursé){% endif %}</dt><dd>{{ p.amount|fcfa:receipt.currency }}</dd></div>
+    {% if p.change %}<div><dt>Monnaie rendue</dt><dd>{{ p.change|fcfa:receipt.currency }}</dd></div>{% endif %}
+    {% endfor %}
+    {% if receipt.credit_amount %}<div class="total"><dt>À crédit</dt><dd>{{ receipt.credit_amount|fcfa:receipt.currency }}</dd></div>{% endif %}
+  </dl>
+  <p class="foot">Encaissé par {{ receipt.served_by }}. Merci de votre visite.</p>
+</article>
+{% endblock %}

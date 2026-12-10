@@ -15,6 +15,7 @@ from core.models import Notification
 from core.notifications import notify_owners
 
 from .models import Payment, Receipt, Sale
+from .roles import PAYER_ROLES
 from .services import _lock_sale, _net_paid
 
 METHOD_LABELS = {
@@ -107,7 +108,7 @@ def record_payment(
     idempotency_key=None,
 ):
     """
-    Record a payment on an open bill. Any active member may do this.
+    Record a payment on an open bill. Cashier, manager or owner only.
 
     - amount is what counts toward the bill and cannot exceed the
       balance still owed.
@@ -121,7 +122,9 @@ def record_payment(
 
     sale = _lock_sale(sale_id)
 
-    require_active_pub_member(pub_id=sale.pub_id, user=user)
+    require_pub_roles(
+        pub_id=sale.pub_id, user=user, allowed_roles=PAYER_ROLES,
+    )
 
     if idempotency_key is not None:
         existing = Payment.objects.filter(

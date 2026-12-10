@@ -21,6 +21,7 @@ from inventory.models import StockBalance, StockMovement
 from . import credit_math
 from .credit_math import net_paid as _net_paid
 from .models import Payment, Receipt, Sale, SaleItem
+from .roles import PAYER_ROLES, require_own_note
 
 MONEY = Decimal('0.01')
 QUANTITY = Decimal('0.001')
@@ -201,7 +202,8 @@ def add_sale_item(*, sale_id, product_unit_id, quantity, user):
 
     sale = _lock_sale(sale_id)
 
-    require_active_pub_member(pub_id=sale.pub_id, user=user)
+    membership = require_active_pub_member(pub_id=sale.pub_id, user=user)
+    require_own_note(membership, sale, user)
 
     if sale.status != Sale.Status.OPEN:
         raise ValidationError('Items can only be added to an open bill.')
@@ -264,10 +266,14 @@ def add_sale_item(*, sale_id, product_unit_id, quantity, user):
 
 
 @transaction.atomic
-def remove_sale_item(*, item_id, user):
+def remove_sale_item(*, item_id, user, reason=''):
     """
     Remove a line from an open bill (fixing a mistake before payment).
-    Any active member of the pub may do this. The removal is audited.
+    The removal is audited.
+
+    - A line the waitress has not sent yet: she may remove it freely.
+    - A line already sent on an order slip: only the cashier, a manager
+      or the owner, and a reason is required.
     """
 
     try:
@@ -279,7 +285,8 @@ def remove_sale_item(*, item_id, user):
 
     sale = _lock_sale(sale_id)
 
-    require_active_pub_member(pub_id=sale.pub_id, user=user)
+    membership = require_active_pub_member(pub_id=sale.pub_id, user=user)
+    require_own_note(membership, sale, user)
 
     if sale.status != Sale.Status.OPEN:
         raise ValidationError(
@@ -297,7 +304,21 @@ def remove_sale_item(*, item_id, user):
     except SaleItem.DoesNotExist:
         raise ValidationError('Sale item not found.')
 
+    reason = (reason or '').strip()
+    if item.order_slip_id is not None:
+        if membership.role not in PAYER_ROLES:
+            raise ValidationError(
+                'Cet article est déjà parti en caisse. Seul(e) le/la '
+                'caissier(ère) ou un gérant peut le retirer.'
+            )
+        if not reason:
+            raise ValidationError(
+                'Un motif est obligatoire pour retirer un article déjà '
+                'envoyé en caisse.'
+            )
+
     removed = {
+        'slip': item.order_slip.number if item.order_slip_id else None,
         'product': item.product_name,
         'unit': item.unit_name,
         'quantity': item.quantity,
@@ -313,7 +334,7 @@ def remove_sale_item(*, item_id, user):
         pub=sale.pub,
         actor=user,
         action='sale_item.removed',
-        obj=sale,
+        obj=sale, reason=reason,
         before={'removed_item': removed},
         after={'total_amount': new_total},
     )
@@ -324,7 +345,8 @@ def remove_sale_item(*, item_id, user):
 @transaction.atomic
 def complete_sale(*, sale_id, user):
     """
-    Close an open bill. Any active member of the pub may do this.
+    Close an open bill. Cashier, manager or owner only: a waitress never
+    closes a note.
 
     Stock is reduced in the same transaction. If any product lacks
     enough stock, nothing changes. Payments are recorded separately.
@@ -332,7 +354,9 @@ def complete_sale(*, sale_id, user):
 
     sale = _lock_sale(sale_id)
 
-    require_active_pub_member(pub_id=sale.pub_id, user=user)
+    require_pub_roles(
+        pub_id=sale.pub_id, user=user, allowed_roles=PAYER_ROLES,
+    )
 
     return _close_sale(sale, user)
 
@@ -641,6 +665,7 @@ def cancel_open_sale(*, sale_id, user, reason=''):
 
     sale = _lock_sale(sale_id)
     membership = require_active_pub_member(pub_id=sale.pub_id, user=user)
+    require_own_note(membership, sale, user)
 
     if sale.status != Sale.Status.OPEN:
         raise ValidationError('Only an open note can be cancelled.')

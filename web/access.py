@@ -41,5 +41,10 @@ def pub_required(view):
     return wrapper
 
 
+def is_payer(membership):
+    """Cashier, manager or owner: may take payment at the till."""
+    return membership.role in (R.OWNER, R.MANAGER, R.CASHIER)
+
+
 def is_manager_or_owner(membership):
     return membership.role in (R.OWNER, R.MANAGER)

@@ -107,6 +107,11 @@ class Sale(models.Model):
     voided_at = models.DateTimeField(null=True, blank=True)
     void_reason = models.TextField(blank=True)
 
+    # Provisional invoice ("facture provisoire") handed to the customer
+    # before paying. It has no number of its own; each print is counted.
+    provisional_print_count = models.PositiveIntegerField(default=0)
+    provisional_printed_at = models.DateTimeField(null=True, blank=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -173,6 +178,61 @@ class Sale(models.Model):
         return f'Bill #{self.number} ({self.status})'
 
 
+class OrderSlip(models.Model):
+    """
+    A numbered order slip (bon de commande): the new items of a note,
+    sent to the cashier at one moment. Numbered per pub. The cashier
+    prints it and hands it to the waitress, who carries it to the bar.
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    pub = models.ForeignKey(
+        'core.Pub',
+        on_delete=models.PROTECT,
+        related_name='order_slips',
+    )
+    sale = models.ForeignKey(
+        Sale,
+        on_delete=models.PROTECT,
+        related_name='slips',
+    )
+    number = models.PositiveIntegerField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='order_slips',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # How many times it was printed. Zero means "still waiting in the
+    # cashier's queue".
+    print_count = models.PositiveIntegerField(default=0)
+    last_printed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['pub', 'number'],
+                name='unique_slip_number_per_pub',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['pub', 'print_count'],
+                name='slip_pub_print_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Bon #{self.number}'
+
+
 class SaleItem(models.Model):
     """
     One line on a bill. Name, unit, price and conversion are copied
@@ -227,6 +287,17 @@ class SaleItem(models.Model):
         max_digits=14,
         decimal_places=2,
         validators=[MinValueValidator(0)],
+    )
+
+    # The order slip (bon de commande) this line was sent on. Null while
+    # the waitress is still building the note. Once set, only the
+    # cashier, a manager or the owner can remove the line.
+    order_slip = models.ForeignKey(
+        'sales.OrderSlip',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='items',
     )
 
     added_by = models.ForeignKey(

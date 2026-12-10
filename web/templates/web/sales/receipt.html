@@ -33,7 +33,8 @@
 
 <div class="actions-row noprint">
   <a class="btn success big" href="{{ whatsapp_url }}" target="_blank" rel="noopener">Partager sur WhatsApp</a>
-  <button class="btn big" type="button" onclick="window.print()">Imprimer</button>
+  <a class="btn big" href="{% url 'web:sale_receipt_print' sale.pk %}?format=ticket">Imprimer (ticket 80 mm)</a>
+  <a class="btn big" href="{% url 'web:sale_receipt_print' sale.pk %}?format=a4">Imprimer (A4)</a>
   <form method="post" action="{% url 'web:sale_new' %}">{% csrf_token %}
     <button class="btn primary big" type="submit">Nouvelle vente</button>
   </form>

@@ -34,10 +34,10 @@ class ClosingBase(FinanceBase):
         sale = self.new_sale()
         self.add(sale, qty=qty)
         record_payment(
-            sale_id=sale.pk, user=self.employee, method=method,
+            sale_id=sale.pk, user=self.cashier, method=method,
             amount=str(1000 * int(qty)), reference=ref,
         )
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         return sale
 
     def close(self, cash, mtn='0', orange='0', user=None, reasons=None, **kw):

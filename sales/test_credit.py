@@ -55,7 +55,7 @@ class CreditTestBase(SalesTestBase):
         self.add(sale, qty=qty)
         if paid:
             record_payment(
-                sale_id=sale.pk, user=self.employee,
+                sale_id=sale.pk, user=self.cashier,
                 method=CASH, amount=paid,
             )
         sale.refresh_from_db()
@@ -74,7 +74,7 @@ class CreditTestBase(SalesTestBase):
     def repay(self, amount, method=CASH, user=None, customer=None, **kw):
         return record_repayment(
             customer_id=(customer or self.customer).pk,
-            user=user or self.employee, method=method,
+            user=user or self.cashier, method=method,
             amount=amount, **kw,
         )
 
@@ -452,7 +452,7 @@ class WriteOffTests(CreditTestBase):
         cash_sale = self.new_sale()
         self.add(cash_sale)
         self.pay(cash_sale)
-        complete_sale(sale_id=cash_sale.pk, user=self.employee)
+        complete_sale(sale_id=cash_sale.pk, user=self.cashier)
         with self.assertRaises(ValidationError):
             write_off_debt(sale_id=cash_sale.pk, user=self.owner, reason='x')
         with self.assertRaises(ValidationError):
@@ -590,7 +590,7 @@ class SaleCustomerTests(CreditTestBase):
             set_sale_customer(
                 sale_id=bill.pk, customer_id=foreign.pk, user=self.employee)
         self.pay(bill)
-        complete_sale(sale_id=bill.pk, user=self.employee)
+        complete_sale(sale_id=bill.pk, user=self.cashier)
         with self.assertRaises(ValidationError):
             set_sale_customer(
                 sale_id=bill.pk, customer_id=self.customer.pk,

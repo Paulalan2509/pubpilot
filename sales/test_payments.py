@@ -36,15 +36,15 @@ class PaymentTestBase(SalesTestBase):
 
     def pay_with(self, sale, method=CASH, amount='5000', user=None, **kw):
         return record_payment(
-            sale_id=sale.pk, user=user or self.employee,
+            sale_id=sale.pk, user=user or self.cashier,
             method=method, amount=amount, **kw,
         )
 
 
 class RecordPaymentTests(PaymentTestBase):
 
-    def test_any_member_can_record_exact_cash(self):
-        for user in (self.employee, self.manager, self.owner):
+    def test_till_roles_can_record_exact_cash(self):
+        for user in (self.cashier, self.manager, self.owner):
             with self.subTest(user=user.username):
                 sale = self.bill('1')
                 p = self.pay_with(sale, amount='1000', user=user)
@@ -135,7 +135,7 @@ class RecordPaymentTests(PaymentTestBase):
     def test_payment_only_on_open_bills(self):
         sale = self.bill('1')
         self.pay_with(sale, amount='1000')
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         with self.assertRaises(ValidationError):
             self.pay_with(sale, amount='1')
 
@@ -192,10 +192,10 @@ class CloseBillTests(PaymentTestBase):
     def test_unpaid_or_partly_paid_bill_cannot_be_closed(self):
         sale = self.bill('5')
         with self.assertRaises(ValidationError):
-            complete_sale(sale_id=sale.pk, user=self.employee)
+            complete_sale(sale_id=sale.pk, user=self.cashier)
         self.pay_with(sale, amount='4000')
         with self.assertRaises(ValidationError):
-            complete_sale(sale_id=sale.pk, user=self.employee)
+            complete_sale(sale_id=sale.pk, user=self.cashier)
         sale.refresh_from_db()
         self.assertEqual(sale.status, Sale.Status.OPEN)
         self.assertEqual(self.stock(), Decimal('20.000'))
@@ -206,11 +206,11 @@ class CloseBillTests(PaymentTestBase):
         sale = self.bill('5')
         self.pay_with(sale, CASH, '2000')
         self.pay_with(sale, MTN, '3000', reference='Z9')
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         sale.refresh_from_db()
         self.assertEqual(sale.status, Sale.Status.COMPLETED)
         self.assertEqual(sale.receipt.number, 1)
-        self.assertEqual(sale.receipt.issued_by, self.employee)
+        self.assertEqual(sale.receipt.issued_by, self.cashier)
         self.assertEqual(self.stock(), Decimal('15.000'))
 
     def test_receipt_numbers_are_sequential_per_pub(self):
@@ -218,18 +218,18 @@ class CloseBillTests(PaymentTestBase):
         for _ in range(3):
             sale = self.bill('1')
             self.pay_with(sale, amount='1000')
-            complete_sale(sale_id=sale.pk, user=self.employee)
+            complete_sale(sale_id=sale.pk, user=self.cashier)
             numbers.append(sale.receipt.number)
         self.assertEqual(numbers, [1, 2, 3])
 
     def test_receipt_number_is_not_reused_after_a_void(self):
         first = self.bill('1')
         self.pay_with(first, amount='1000')
-        complete_sale(sale_id=first.pk, user=self.employee)
+        complete_sale(sale_id=first.pk, user=self.cashier)
         void_sale(sale_id=first.pk, user=self.manager, reason='Mistake')
         second = self.bill('1')
         self.pay_with(second, amount='1000')
-        complete_sale(sale_id=second.pk, user=self.employee)
+        complete_sale(sale_id=second.pk, user=self.cashier)
         first.refresh_from_db()
         self.assertEqual(first.receipt.number, 1)
         self.assertEqual(second.receipt.number, 2)
@@ -239,7 +239,7 @@ class CloseBillTests(PaymentTestBase):
         self.snack_unit.save()
         sale = self.new_sale()
         self.add(sale, self.snack_unit, qty='1')
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         sale.refresh_from_db()
         self.assertEqual(sale.receipt.number, 1)
 
@@ -320,7 +320,7 @@ class RefundTests(PaymentTestBase):
     def test_completed_sales_are_refunded_by_voiding_not_directly(self):
         sale = self.bill('5')
         payment = self.pay_with(sale, amount='5000')
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         with self.assertRaises(ValidationError):
             refund_payment(
                 payment_id=payment.pk, user=self.manager, reason='x',
@@ -352,7 +352,7 @@ class VoidPaidSaleTests(PaymentTestBase):
         sale = self.bill('10')  # 10 000
         self.pay_with(sale, CASH, '4000', amount_received='5000')
         self.pay_with(sale, MTN, '6000', reference='V1')
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         return sale
 
     def test_void_refunds_every_payment_by_its_own_method(self):
@@ -384,7 +384,7 @@ class VoidPaidSaleTests(PaymentTestBase):
             reason='Part', amount='1000',
         )
         self.pay_with(sale, amount='1000')  # settle again before closing
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         void_sale(sale_id=sale.pk, user=self.manager, reason='x')
         self.assertEqual(_net_paid(sale), Decimal('0'))
 
@@ -410,7 +410,7 @@ class ReceiptContentTests(PaymentTestBase):
         self.pub.save()
         sale.table_name = 'Table 3'
         sale.save()
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         return sale
 
     def test_receipt_data_is_complete(self):
@@ -419,7 +419,7 @@ class ReceiptContentTests(PaymentTestBase):
         self.assertEqual(r['pub_name'], 'Cave Des Honorables')
         self.assertEqual(r['receipt_number'], 1)
         self.assertEqual(r['total'], Decimal('7000.00'))
-        self.assertEqual(r['served_by'], 'employee')
+        self.assertEqual(r['served_by'], 'cashier')
         self.assertEqual(r['items'][0]['name'], 'Test Beer')
         self.assertEqual(len(r['payments']), 2)
         self.assertEqual(r['payments'][0]['change'], Decimal('1000'))
@@ -497,7 +497,7 @@ class PaymentConstraintTests(PaymentTestBase):
             self.raw(method=MTN, reference='DUP')
         sale = self.bill('1')
         self.pay_with(sale, amount='1000')
-        complete_sale(sale_id=sale.pk, user=self.employee)
+        complete_sale(sale_id=sale.pk, user=self.cashier)
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Receipt.objects.create(

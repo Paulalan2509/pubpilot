@@ -213,8 +213,9 @@ def add_team_member(*, pub_id, user, username, role, password, first_name=''):
     if not re.match(r'^[\w.@+-]{3,150}$', username):
         raise ValidationError(
             "Identifiant : 3 caractères minimum, sans espaces.")
-    if role not in (R.MANAGER, R.EMPLOYEE):
-        raise ValidationError('Choisissez Gérant ou Employé.')
+    if role not in (R.MANAGER, R.CASHIER, R.EMPLOYEE):
+        raise ValidationError(
+            'Choisissez Gérant, Caissier(ère) ou Serveur(se).')
     if User.objects.filter(username__iexact=username).exists():
         raise ValidationError('Cet identifiant est déjà pris.')
     try:

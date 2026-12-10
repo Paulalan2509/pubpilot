@@ -554,9 +554,9 @@ class PositionTests(FinanceBase):
     def test_sales_flow_into_their_own_source(self):
         sale = self.new_sale()
         self.add(sale, qty='3')
-        record_payment(sale_id=sale.pk, user=self.employee, method=CASH,
+        record_payment(sale_id=sale.pk, user=self.cashier, method=CASH,
                        amount='1000', amount_received='5000')
-        record_payment(sale_id=sale.pk, user=self.employee, method=MTN,
+        record_payment(sale_id=sale.pk, user=self.cashier, method=MTN,
                        amount='2000', reference='MTN1')
         pos = self.position()
         # Change given back is not kept in the till: only 1000 counts.
@@ -567,7 +567,7 @@ class PositionTests(FinanceBase):
     def test_refund_leaves_the_method_it_was_paid_with(self):
         sale = self.new_sale()
         self.add(sale, qty='2')
-        p = record_payment(sale_id=sale.pk, user=self.employee,
+        p = record_payment(sale_id=sale.pk, user=self.cashier,
                            method=MTN, amount='2000', reference='MTN2')
         refund_payment(payment_id=p.pk, user=self.manager, reason='Error')
         pos = self.position()
@@ -602,7 +602,7 @@ class PositionTests(FinanceBase):
         late = datetime(2026, 3, 1, 23, 30, tzinfo=ZoneInfo('UTC'))
         sale = self.new_sale()
         self.add(sale, qty='1')
-        p = record_payment(sale_id=sale.pk, user=self.employee,
+        p = record_payment(sale_id=sale.pk, user=self.cashier,
                            method=CASH, amount='1000')
         Payment.objects.filter(pk=p.pk).update(created_at=late)
         # 23:30 UTC = 00:30 on 2 March in Douala.
