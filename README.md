@@ -643,6 +643,45 @@ Astuce tablette : dans la boîte d'impression, choisir l'imprimante de tickets ;
 expenses and cash movements, daily closing, catalogue and deliveries,
 stock counts and incidents. Then Stage 16 (offline).
 
+
+# Stage 16 — Dépenses et mouvements d'argent
+
+Les règles (seuil, approbation, annulation, soldes) existaient depuis l'étape 13. Cette étape ajoute le rôle de la caissière, l'approbation par le gérant, l'alerte du propriétaire, le rapport par catégorie et les écrans.
+
+## Qui peut quoi
+| | Serveur(se) | Caissier(ère) | Gérant | Administrateur |
+|---|---|---|---|---|
+| Voir la page Dépenses | non | ses propres saisies | tout | tout |
+| Saisir une dépense / un mouvement | non | oui | oui | oui |
+| Approuver ou refuser | non | non | ce que la **caissière** a saisi (jamais ses propres saisies) | tout |
+| Annuler (avec motif) | non | non | oui | oui |
+| Soldes par source, rapport par catégorie | non | non | oui | oui |
+| Seuil d'approbation, nouvelles catégories | non | non | non | oui |
+
+## Règles
+- **Seuil** (20 000 FCFA par défaut, modifiable par le propriétaire) : au-dessus, une dépense ou un retrait/dépôt saisi par la caissière ou un gérant **attend une approbation** et n'est **pas compté** tant qu'il n'est pas approuvé. Une **référence** (n° de reçu) est obligatoire au-dessus du seuil.
+- Une dépense payée en **espèces** diminue l'argent de la caisse ; payée par MTN ou Orange, elle diminue ce solde-là.
+- **Jamais de modification ni de suppression** : une erreur s'annule avec un motif, les deux lignes restent visibles et dans le journal d'audit.
+- **Mouvements** : fond de caisse, argent ajouté, argent retiré, dépôt en banque, transfert entre sources. Un motif est obligatoire.
+- Le propriétaire reçoit une alerte pour tout mouvement **approuvé de plus de 50 000 FCFA** saisi par quelqu'un d'autre (si le mouvement attend déjà son approbation, il reçoit la demande d'approbation à la place).
+- Une double validation du formulaire n'enregistre qu'une seule fois.
+
+## Écrans
+- **Dépenses** (menu « Caisse ») : soldes Espèces / MTN / Orange, période (aujourd'hui, 7 jours, 30 jours), **dépenses par catégorie**, liste « en attente d'approbation » avec Approuver / Refuser, dernières dépenses et derniers mouvements, réglages du propriétaire.
+- **Nouvelle dépense** et **Argent dans la caisse** : formulaires courts, tablette et téléphone.
+
+## Changements techniques
+- `finance/services.py` : `RECORDERS`, `_require_approver`, `can_decide`, `expense_report`, alerte `LARGE_MOVEMENT`.
+- `web/money_views.py`, 5 URL `depenses/…`, gabarits `web/money/*`, styles de l'étape 16 dans `app.css`.
+- Messages d'erreur de ces écrans traduits en français.
+- Pas de migration.
+
+## Limites connues
+- Pas de photo de reçu (attend le stockage des fichiers) ; seule la référence est saisie.
+- Les catégories ne peuvent pas encore être désactivées depuis l'écran (le service existe).
+- La clôture de caisse journalière (déjà codée côté services) n'a pas encore d'écran : c'est l'étape suivante.
+
+
 **Settings edits made by hand (not in the zips):** `config/settings.py`
 adds `'finance'`, `'dashboard'`, `'web'` to `INSTALLED_APPS` and, at the
 end, `LOGIN_URL = 'web:login'`, `LOGIN_REDIRECT_URL = 'web:pub_switch'`,
