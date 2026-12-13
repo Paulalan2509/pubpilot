@@ -1,0 +1,35 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Nouvelle dépense{% endblock %}
+{% block heading %}Nouvelle dépense{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'web:money' %}">← Dépenses</a></p>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+<section class="card narrow">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="key" value="{{ key }}">
+    <label>Catégorie
+      <select name="category" required>
+        <option value="">Choisir…</option>
+        {% for c in categories %}<option value="{{ c.pk }}"{% if form.category == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Montant (FCFA)
+      <input name="amount" inputmode="decimal" value="{{ form.amount }}" required autofocus>
+    </label>
+    <fieldset class="methods"><legend>Payé avec</legend>
+      {% for code, label in sources %}
+      <label class="method"><input type="radio" name="source" value="{{ code }}"{% if form.source == code or not form.source and code == 'CASH' %} checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <label>Description
+      <input name="description" value="{{ form.description }}" maxlength="255" placeholder="Ex. Transport du livreur" required>
+    </label>
+    <label>Référence (numéro de reçu, facultatif)
+      <input name="reference" value="{{ form.reference }}" maxlength="100">
+    </label>
+    <p class="muted">Au-dessus de {{ threshold|fcfa:request.pub.currency }}, la dépense attend une approbation et une référence est obligatoire. Une dépense en espèces diminue l'argent de la caisse.</p>
+    <button class="btn primary big" type="submit">Enregistrer la dépense</button>
+  </form>
+</section>
+{% endblock %}

@@ -2,10 +2,15 @@
 Expenses, other money movements and the balance of each money source.
 
 Rules in one place:
-- Only a manager or owner records money leaving the till.
+- The cashier, a manager or the owner records money leaving the till.
+  Waitresses never do.
 - Up to the owner's threshold it counts at once. Above it, it waits as
-  PENDING until the owner approves, and nothing is counted until then.
+  PENDING and nothing is counted until it is approved. The owner can
+  approve anything. A manager can approve what a cashier recorded,
+  never their own entries nor another manager's.
   When the owner records it, there is nobody else to approve it.
+- The owner is told about any approved money movement over
+  LARGE_MOVEMENT that somebody else recorded.
 - Nothing is edited or deleted. A mistake is reversed with a reason.
 - Balances are always worked out from the records, never stored.
 """
@@ -38,6 +43,9 @@ from .models import (
 R = PubMembership.Role
 OWNER_ONLY = (R.OWNER,)
 MANAGERS = (R.OWNER, R.MANAGER)
+RECORDERS = (R.OWNER, R.MANAGER, R.CASHIER)
+
+LARGE_MOVEMENT = Decimal('50000')
 
 DEFAULT_THRESHOLD = Decimal('20000')
 
@@ -60,6 +68,36 @@ OUTGOING_KINDS = (
 
 
 # ---------------------------------------------------------------- helpers
+
+def _require_approver(obj, user):
+    """
+    The owner may decide on anything pending. A manager may decide only
+    on what a cashier recorded, never on their own entries.
+    """
+    membership = require_pub_roles(
+        pub_id=obj.pub_id, user=user, allowed_roles=MANAGERS,
+    )
+    if membership.role == R.OWNER:
+        return
+    recorder_role = PubMembership.objects.filter(
+        pub_id=obj.pub_id, user_id=obj.recorded_by_id,
+    ).values_list('role', flat=True).first()
+    if obj.recorded_by_id == user.pk or recorder_role != R.CASHIER:
+        raise ValidationError(
+            'Seul le propriétaire peut décider de cette demande.'
+        )
+
+
+def can_decide(membership, user, obj):
+    """True when this member may approve or reject the pending item."""
+    if membership.role == R.OWNER:
+        return True
+    if membership.role != R.MANAGER or obj.recorded_by_id == user.pk:
+        return False
+    return PubMembership.objects.filter(
+        pub_id=obj.pub_id, user_id=obj.recorded_by_id, role=R.CASHIER,
+    ).exists()
+
 
 def _amount(value):
     try:
@@ -209,12 +247,13 @@ def record_expense(
     reference='', idempotency_key=None,
 ):
     """
-    Record money leaving the pub. Manager or owner only.
+    Record money leaving the pub. Cashier, manager or owner.
     Counted at once when within the threshold or recorded by the owner;
-    otherwise PENDING until the owner approves it.
+    otherwise PENDING until the owner (or, for a cashier's entry, a
+    manager) approves it.
     """
     membership = require_pub_roles(
-        pub_id=pub_id, user=user, allowed_roles=MANAGERS,
+        pub_id=pub_id, user=user, allowed_roles=RECORDERS,
     )
     pub = _lock_pub(pub_id)
 
@@ -283,9 +322,7 @@ def record_expense(
 @transaction.atomic
 def approve_expense(*, expense_id, user):
     expense = Expense.objects.select_for_update().get(pk=expense_id)
-    require_pub_roles(
-        pub_id=expense.pub_id, user=user, allowed_roles=OWNER_ONLY,
-    )
+    _require_approver(expense, user)
     if expense.status != Status.PENDING:
         raise ValidationError('Only a pending expense can be approved.')
 
@@ -307,9 +344,7 @@ def approve_expense(*, expense_id, user):
 @transaction.atomic
 def reject_expense(*, expense_id, user, reason):
     expense = Expense.objects.select_for_update().get(pk=expense_id)
-    require_pub_roles(
-        pub_id=expense.pub_id, user=user, allowed_roles=OWNER_ONLY,
-    )
+    _require_approver(expense, user)
     if expense.status != Status.PENDING:
         raise ValidationError('Only a pending expense can be rejected.')
     reason = _clean(reason, 'A reason', required=True, max_length=500)
@@ -391,11 +426,11 @@ def record_movement(
 ):
     """
     Record opening float, money added or removed, a bank deposit, or a
-    transfer between sources. Manager or owner only. Money going out
-    above the threshold waits for the owner, like an expense.
+    transfer between sources. Cashier, manager or owner. Money going out
+    above the threshold waits for approval, like an expense.
     """
     membership = require_pub_roles(
-        pub_id=pub_id, user=user, allowed_roles=MANAGERS,
+        pub_id=pub_id, user=user, allowed_roles=RECORDERS,
     )
     pub = _lock_pub(pub_id)
 
@@ -449,6 +484,18 @@ def record_movement(
             movement, 'kind', 'amount', 'source', 'destination', 'status',
         ),
     )
+    if (
+        movement.status == Status.APPROVED
+        and movement.amount > LARGE_MOVEMENT
+        and membership.role != R.OWNER
+    ):
+        notify_owners(
+            pub=pub, kind=Notification.Kind.SENSITIVE_ACTION,
+            title=f'Gros mouvement d\'argent : {movement.amount:,.0f} FCFA',
+            body=f'{movement.get_kind_display()} ({movement.source}), '
+                 f'par {user.get_username()}. Motif : {movement.reason}',
+            dedupe_key=f'movement_large:{movement.pk}', obj=movement,
+        )
     if movement.status == Status.PENDING:
         notify_owners(
             pub=pub, kind=Notification.Kind.APPROVAL_NEEDED,
@@ -463,9 +510,7 @@ def record_movement(
 @transaction.atomic
 def approve_movement(*, movement_id, user):
     movement = CashMovement.objects.select_for_update().get(pk=movement_id)
-    require_pub_roles(
-        pub_id=movement.pub_id, user=user, allowed_roles=OWNER_ONLY,
-    )
+    _require_approver(movement, user)
     if movement.status != Status.PENDING:
         raise ValidationError('Only a pending movement can be approved.')
 
@@ -486,9 +531,7 @@ def approve_movement(*, movement_id, user):
 @transaction.atomic
 def reject_movement(*, movement_id, user, reason):
     movement = CashMovement.objects.select_for_update().get(pk=movement_id)
-    require_pub_roles(
-        pub_id=movement.pub_id, user=user, allowed_roles=OWNER_ONLY,
-    )
+    _require_approver(movement, user)
     if movement.status != Status.PENDING:
         raise ValidationError('Only a pending movement can be rejected.')
     reason = _clean(reason, 'A reason', required=True, max_length=500)
@@ -678,3 +721,40 @@ def money_position(*, pub_id, user, start=None, end=None):
         pub=pub, status=Status.PENDING,
     ).count()
     return result
+
+
+def expense_report(*, pub_id, user, start, end):
+    """
+    What was spent between two days (inclusive, pub timezone), by
+    category. Approved expenses count, reversals take money back.
+    Manager or owner only.
+    """
+    require_pub_roles(pub_id=pub_id, user=user, allowed_roles=MANAGERS)
+    pub = Pub.objects.get(pk=pub_id)
+    if end < start:
+        raise ValidationError('The end date is before the start date.')
+
+    first, last = _day_bounds(pub, start, end)
+    rows = (
+        Expense.objects.filter(
+            pub=pub, status=Status.APPROVED,
+            decided_at__gte=first, decided_at__lt=last,
+        )
+        .values('category__name', 'kind')
+        .annotate(t=Sum('amount'))
+    )
+    by_category = {}
+    for row in rows:
+        sign = 1 if row['kind'] == Expense.Kind.EXPENSE else -1
+        name = row['category__name']
+        by_category[name] = by_category.get(name, Decimal('0')) + sign * row['t']
+
+    categories = sorted(
+        ({'name': n, 'total': t} for n, t in by_category.items() if t),
+        key=lambda c: -c['total'],
+    )
+    total = sum((c['total'] for c in categories), Decimal('0'))
+    for c in categories:
+        c['share'] = (c['total'] * 100 / total).quantize(Decimal('1')) \
+            if total else Decimal('0')
+    return {'start': start, 'end': end, 'total': total, 'categories': categories}

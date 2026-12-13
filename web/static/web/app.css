@@ -495,3 +495,26 @@ input.swatch { padding: 4px; height: 54px; cursor: pointer; }
 .slipcard { align-items: center; }
 .slipcard form { margin: 0; }
 #queue { margin-bottom: 6px; }
+
+/* ---- Stage 16: expenses and cash movements ---- */
+.tool-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.moneyrow { flex-wrap: wrap; border-radius: var(--radius); }
+.moneyrow .rc-text { min-width: 0; flex: 1 1 220px; }
+.row-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.row-actions form { margin: 0; }
+.spend { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.spend li { display: grid; grid-template-columns: 200px 1fr 120px; align-items: center; gap: 10px; }
+.spend-track { height: 10px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.spend-fill { display: block; height: 100%; border-radius: 99px; background: var(--gold); }
+.spend-val { font-variant-numeric: tabular-nums; font-weight: 700; }
+.spend-total { display: flex; justify-content: space-between; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 8px 0; }
+.inline-form label { flex: 1 1 220px; }
+.kpi.warn .kpi-value { color: var(--wine); }
+@media (max-width: 520px) { .spend li { grid-template-columns: 1fr auto; } .spend-track { grid-column: 1 / -1; order: 3; } }
+.moneyrow { max-width: 100%; box-sizing: border-box; }
+.moneyrow .rc-text { flex: 1 1 140px; overflow-wrap: anywhere; }
+.moneyrow .amount { flex: none; }
+.moneyrow .rc-text .muted { display: block; }
+.cards { grid-template-columns: minmax(0, 1fr); }
+.moneyrow .rc-text .muted { white-space: normal; overflow: visible; }

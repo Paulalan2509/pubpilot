@@ -34,8 +34,9 @@
       <a href="{% url 'web:settings' %}" {% if page|slice:":8" == 'settings' %}class="on" aria-current="page"{% endif %}>{% icon 'gear' %}<span>Réglages</span></a>
       {% endif %}
       {% if request.membership.role != 'EMPLOYEE' %}
+      <p class="menu-title">Caisse</p>
+      <a href="{% url 'web:money' %}" {% if page == 'money' or page == 'expense_new' or page == 'movement_new' %}class="on" aria-current="page"{% endif %}>{% icon 'wallet' %}<span>Dépenses</span></a>
       <p class="menu-title">Bientôt</p>
-      <span class="soon">{% icon 'wallet' %}<span>Dépenses</span></span>
       <span class="soon">{% icon 'lock' %}<span>Clôture de caisse</span></span>
       <span class="soon">{% icon 'box' %}<span>Stock</span></span>
       {% endif %}

@@ -1,0 +1,40 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Mouvement d'argent{% endblock %}
+{% block heading %}Mouvement d'argent{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'web:money' %}">← Dépenses</a></p>
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+<section class="card narrow">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="key" value="{{ key }}">
+    <label>Que s'est-il passé ?
+      <select name="kind" required>
+        {% for code, label in kinds %}<option value="{{ code }}"{% if form.kind == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Montant (FCFA)
+      <input name="amount" inputmode="decimal" value="{{ form.amount }}" required autofocus>
+    </label>
+    <fieldset class="methods"><legend>Source</legend>
+      {% for code, label in sources %}
+      <label class="method"><input type="radio" name="source" value="{{ code }}"{% if form.source == code or not form.source and code == 'CASH' %} checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <label>Destination (pour un transfert seulement)
+      <select name="destination">
+        <option value="">—</option>
+        {% for code, label in sources %}<option value="{{ code }}"{% if form.destination == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Motif
+      <input name="reason" value="{{ form.reason }}" maxlength="500" placeholder="Ex. Argent remis au propriétaire" required>
+    </label>
+    <label>Référence (facultatif)
+      <input name="reference" value="{{ form.reference }}" maxlength="100">
+    </label>
+    <p class="muted">Fond de caisse et argent ajouté augmentent la caisse ; argent retiré et dépôt en banque la diminuent. Au-dessus de {{ threshold|fcfa:request.pub.currency }}, un retrait attend une approbation. Le propriétaire est prévenu des mouvements de plus de 50 000.</p>
+    <button class="btn primary big" type="submit">Enregistrer</button>
+  </form>
+</section>
+{% endblock %}

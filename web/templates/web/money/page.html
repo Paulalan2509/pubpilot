@@ -1,0 +1,97 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Dépenses{% endblock %}
+{% block heading %}Dépenses{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+{% if manager_up %}
+<section class="kpis">
+  {% for b in balances %}
+  <div class="kpi{% if b.negative %} warn{% endif %}">
+    <div><p class="kpi-label">{{ b.label }}</p>
+      <p class="kpi-value">{{ b.value|fcfa:request.pub.currency }}</p>
+      <p class="kpi-note">{% if b.negative %}négatif : vérifiez les entrées{% else %}disponible maintenant{% endif %}</p></div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="list-tools">
+  <div class="periods" role="group" aria-label="Période">
+    {% if manager_up %}{% for key, label in periods %}
+    <a href="?periode={{ key }}" class="period{% if key == period %} on{% endif %}">{{ label }}</a>
+    {% endfor %}{% endif %}
+  </div>
+  <div class="tool-btns">
+    <a class="btn primary" href="{% url 'web:expense_new' %}">{% icon 'plus' 18 %}Nouvelle dépense</a>
+    <a class="btn" href="{% url 'web:movement_new' %}">Argent dans la caisse</a>
+  </div>
+</div>
+
+{% if pending_expenses or pending_movements %}
+<section>
+  <h2 class="sec">En attente d'approbation <span class="count">{{ pending_total }}</span></h2>
+  <div class="cards">
+    {% for e in pending_expenses %}{% include 'web/money/_row.html' with r=e kind='depense' %}{% endfor %}
+    {% for m in pending_movements %}{% include 'web/money/_row.html' with r=m kind='mouvement' %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if manager_up %}
+<section class="card">
+  <h2 class="sec">Dépenses par catégorie
+    <span class="muted">· {{ report.start|date:"d/m" }}{% if report.start != report.end %} au {{ report.end|date:"d/m" }}{% endif %}</span></h2>
+  {% if report.categories %}
+  <ul class="spend">
+    {% for c in report.categories %}
+    <li><span class="spend-name">{{ c.name }}</span>
+      <span class="spend-track"><span class="spend-fill" style="width: {{ c.share }}%"></span></span>
+      <span class="spend-val">{{ c.total|fcfa:request.pub.currency }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="spend-total"><strong>Total</strong> {{ report.total|fcfa:request.pub.currency }}</p>
+  {% else %}
+  <p class="empty">Aucune dépense sur cette période.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section>
+  <h2 class="sec">{% if manager_up %}Dernières dépenses{% else %}Vos dernières dépenses{% endif %}</h2>
+  <div class="cards">
+    {% for e in recent_expenses %}{% include 'web/money/_row.html' with r=e kind='depense' %}
+    {% empty %}<p class="empty">Aucune dépense enregistrée.</p>{% endfor %}
+  </div>
+</section>
+
+<section>
+  <h2 class="sec">{% if manager_up %}Mouvements d'argent{% else %}Vos mouvements d'argent{% endif %}</h2>
+  <div class="cards">
+    {% for m in recent_movements %}{% include 'web/money/_row.html' with r=m kind='mouvement' %}
+    {% empty %}<p class="empty">Aucun mouvement enregistré.</p>{% endfor %}
+  </div>
+</section>
+
+{% if is_owner %}
+<section class="card" id="reglages">
+  <h2 class="sec">Réglages des dépenses</h2>
+  <form method="post" action="{% url 'web:money_threshold' %}" class="inline-form">{% csrf_token %}
+    <label>Approbation requise au-dessus de (FCFA)
+      <input name="amount" inputmode="numeric" value="{{ threshold|floatformat:0 }}" required>
+    </label>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="muted">Au-dessus de ce montant, une dépense ou un retrait d'argent saisi par la caissière ou un gérant attend une approbation.</p>
+  <form method="post" action="{% url 'web:money_category_add' %}" class="inline-form">{% csrf_token %}
+    <label>Nouvelle catégorie
+      <input name="name" maxlength="100" placeholder="Ex. Musique, Sécurité" required>
+    </label>
+    <button class="btn" type="submit">Ajouter</button>
+  </form>
+  <p class="muted">Catégories : {% for c in categories %}{{ c.name }}{% if not c.is_active %} (désactivée){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+</section>
+{% endif %}
+{% endblock %}

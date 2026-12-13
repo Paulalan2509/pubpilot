@@ -1,0 +1,32 @@
+{% load ui %}<div class="rowcard moneyrow">
+  <span class="rc-text">
+    <strong>{% if kind == 'depense' %}{{ r.category.name }}{% else %}{{ r.get_kind_display }}{% endif %}
+      {% if r.kind == 'REVERSAL' %}<span class="chip voided">Annulation</span>{% endif %}
+      {% if r.status == 'PENDING' %}<span class="chip warn">En attente</span>
+      {% elif r.status == 'REJECTED' %}<span class="chip voided">Refusé</span>
+      {% elif r.is_reversed %}<span class="chip voided">Annulé</span>{% endif %}</strong>
+    <span class="muted">{% if kind == 'depense' %}{{ r.description }}{% else %}{{ r.reason }}{% endif %}
+      · {{ r.get_source_display }}{% if r.destination %} → {{ r.destination|method_label }}{% endif %}
+      · {{ r.recorded_by.get_username }} · {{ r.recorded_at|date:"d/m H:i" }}{% if r.reference %} · réf. {{ r.reference }}{% endif %}</span>
+    {% if r.status == 'REJECTED' %}<span class="muted">Motif : {% if kind == 'depense' %}{{ r.reason }}{% else %}{{ r.decision_reason }}{% endif %}</span>{% endif %}
+  </span>
+  <span class="amount">{{ r.amount|fcfa:request.pub.currency }}</span>
+
+  {% if r.can_decide %}
+  <div class="row-actions">
+    <form method="post" action="{% url 'web:money_action' kind r.pk 'approuver' %}">{% csrf_token %}
+      <button class="btn primary small" type="submit">Approuver</button></form>
+    <details class="sent-remove"><summary>Refuser</summary>
+      <form method="post" action="{% url 'web:money_action' kind r.pk 'refuser' %}">{% csrf_token %}
+        <input name="reason" placeholder="Motif (obligatoire)" required maxlength="200" autocomplete="off">
+        <button class="btn small danger" type="submit">Refuser</button></form></details>
+  </div>
+  {% elif r.can_reverse %}
+  <div class="row-actions">
+    <details class="sent-remove"><summary>Annuler</summary>
+      <form method="post" action="{% url 'web:money_action' kind r.pk 'annuler' %}">{% csrf_token %}
+        <input name="reason" placeholder="Motif (obligatoire)" required maxlength="200" autocomplete="off">
+        <button class="btn small danger" type="submit">Annuler</button></form></details>
+  </div>
+  {% endif %}
+</div>

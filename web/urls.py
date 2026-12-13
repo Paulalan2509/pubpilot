@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import customer_views as cv
+from . import money_views as mv
 from . import views
 
 app_name = 'web'
@@ -74,6 +75,16 @@ urlpatterns = [
     path('ventes/<uuid:sale_id>/recu/imprimer/', views.sale_receipt_print,
          name='sale_receipt_print'),
     path('caisse/bons/', views.slip_queue, name='slip_queue'),
+
+    # Expenses and cash movements
+    path('depenses/', mv.money_page, name='money'),
+    path('depenses/nouvelle/', mv.expense_new, name='expense_new'),
+    path('depenses/mouvement/', mv.movement_new, name='movement_new'),
+    path('depenses/seuil/', mv.money_threshold, name='money_threshold'),
+    path('depenses/categorie/', mv.money_category_add,
+         name='money_category_add'),
+    path('depenses/<str:kind>/<uuid:obj_id>/<str:action>/', mv.money_action,
+         name='money_action'),
     path('caisse/bons/<uuid:slip_id>/imprimer/', views.slip_queue_print,
          name='slip_print'),
 ]
