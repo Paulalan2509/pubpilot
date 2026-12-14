@@ -46,6 +46,29 @@ def fcfa(value, currency='FCFA'):
 
 
 @register.filter
+def signed_fcfa(value, currency='FCFA'):
+    """+500 FCFA, -500 FCFA, 0 FCFA (for differences)."""
+    number = _number(value)
+    if number is None:
+        return ''
+    text = fcfa(abs(number), currency)
+    if number > 0:
+        return '+' + text
+    if number < 0:
+        return '\u2212' + text
+    return text
+
+
+@register.filter
+def get_item(mapping, key):
+    """{{ form|get_item:code }} -> form[code], or '' when missing."""
+    try:
+        return mapping.get(key, '')
+    except AttributeError:
+        return ''
+
+
+@register.filter
 def qty(value):
     """3.000 -> '3', 1.500 -> '1,5'."""
     number = _number(value)

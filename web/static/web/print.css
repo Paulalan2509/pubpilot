@@ -61,3 +61,6 @@ body {
   .fmt-ticket .doc { width: 100%; }
   .fmt-a4 .doc { width: 100%; min-height: 0; padding: 0; }
 }
+
+.closing-block { margin: 10px 0 0; padding-top: 6px; border-top: 1px dashed #000; }
+.closing-block dd { text-align: right; }

@@ -92,6 +92,13 @@ class PubSetting(models.Model):
         default=20000,
     )
 
+    # A closing difference above this is flagged for the owner.
+    closing_tolerance = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=1000,
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True
     )

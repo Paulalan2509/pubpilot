@@ -518,3 +518,22 @@ input.swatch { padding: 4px; height: 54px; cursor: pointer; }
 .moneyrow .rc-text .muted { display: block; }
 .cards { grid-template-columns: minmax(0, 1fr); }
 .moneyrow .rc-text .muted { white-space: normal; overflow: visible; }
+
+/* ---- Stage 17: daily closing ---- */
+.notice.warn { background: var(--amber-bg); color: var(--amber); flex-wrap: wrap; }
+.notice.warn a { color: inherit; text-decoration: underline; }
+.closing-form { display: grid; gap: 4px; max-width: 520px; }
+.closing-form .btn { justify-self: start; }
+.closing-row { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); margin: 0 0 12px; border-left: 6px solid var(--ok); min-width: 0; }
+.closing-row.off { border-left-color: var(--amber); }
+.closing-row.big { border-left-color: var(--bad); }
+.closing-row h3 { margin: 0 0 8px; font-size: 1rem; }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 14px; margin: 0 0 8px; }
+.figs.wide { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.figs div { min-width: 0; }
+.figs dt { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.figs dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.figs .diff dd { color: var(--ink); }
+.closing-row.off .diff dd { color: var(--amber); }
+.closing-row.big .diff dd { color: var(--bad); }
+.tool-btns form { margin: 0; }

@@ -36,8 +36,10 @@
       {% if request.membership.role != 'EMPLOYEE' %}
       <p class="menu-title">Caisse</p>
       <a href="{% url 'web:money' %}" {% if page == 'money' or page == 'expense_new' or page == 'movement_new' %}class="on" aria-current="page"{% endif %}>{% icon 'wallet' %}<span>Dépenses</span></a>
+      {% if request.membership.role == 'OWNER' or request.membership.role == 'MANAGER' %}
+      <a href="{% url 'web:closing' %}" {% if page|slice:":7" == 'closing' %}class="on" aria-current="page"{% endif %}>{% icon 'lock' %}<span>Clôture de caisse</span></a>
+      {% endif %}
       <p class="menu-title">Bientôt</p>
-      <span class="soon">{% icon 'lock' %}<span>Clôture de caisse</span></span>
       <span class="soon">{% icon 'box' %}<span>Stock</span></span>
       {% endif %}
     </nav>

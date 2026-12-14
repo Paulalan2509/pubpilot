@@ -1,0 +1,37 @@
+{% extends 'web/print/base.html' %}
+{% load ui %}
+{% block title %}Clôture du {{ closing.period_end|date:"d/m/Y" }}{% endblock %}
+{% block doc %}
+<article class="doc">
+  <h1>{{ pub.name }}</h1>
+  {% if pub.address %}<p class="addr">{{ pub.address }}{% if pub.phone_number %} · Tél {{ pub.phone_number }}{% endif %}</p>{% endif %}
+  <p class="kind">CLÔTURE DE CAISSE</p>
+  {% if closing.status == 'REOPENED' %}<p class="stamp">ROUVERTE</p>{% endif %}
+  {% if closing.needs_review %}<p class="stamp small">ÉCART À VÉRIFIER</p>{% endif %}
+  <dl class="meta">
+    <div><dt>Début</dt><dd>{% if closing.period_start %}{{ closing.period_start|date:"d/m/Y H:i" }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Fin</dt><dd>{{ closing.period_end|date:"d/m/Y H:i" }}</dd></div>
+    <div><dt>Clôturé par</dt><dd>{{ closing.closed_by.get_username }}</dd></div>
+  </dl>
+
+  {% for l in lines %}
+  <dl class="sums closing-block">
+    <div class="total"><dt>{{ l.get_source_display }}</dt><dd></dd></div>
+    <div><dt>Départ</dt><dd>{{ l.opening|fcfa:pub.currency }}</dd></div>
+    <div><dt>Attendu</dt><dd>{{ l.expected|fcfa:pub.currency }}</dd></div>
+    <div><dt>Compté</dt><dd>{{ l.counted|fcfa:pub.currency }}</dd></div>
+    <div><dt>Écart</dt><dd>{{ l.difference|signed_fcfa:pub.currency }}</dd></div>
+    {% if l.reason %}<div><dt>Motif</dt><dd>{{ l.reason }}</dd></div>{% endif %}
+  </dl>
+  {% endfor %}
+
+  <dl class="sums closing-block">
+    <div class="total"><dt>Ventes</dt><dd>{{ summary.sales_total|fcfa:pub.currency }}</dd></div>
+    <div><dt>Nombre de ventes</dt><dd>{{ summary.sales_count }}</dd></div>
+    {% if summary.voided_count %}<div><dt>Annulées</dt><dd>{{ summary.voided_count }}</dd></div>{% endif %}
+    <div><dt>Vendu à crédit</dt><dd>{{ summary.credit_given|fcfa:pub.currency }}</dd></div>
+    <div><dt>Dépenses</dt><dd>{{ spent|fcfa:pub.currency }}</dd></div>
+  </dl>
+  <p class="foot">Signature : ______________________</p>
+</article>
+{% endblock %}

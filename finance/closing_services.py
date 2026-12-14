@@ -23,7 +23,7 @@ from django.db.models import Count, Sum
 from accounts.models import PubMembership
 from accounts.permissions import require_pub_roles
 from core.audit import record_audit_event
-from core.models import Notification, Pub
+from core.models import Notification, Pub, PubSetting
 from core.notifications import notify_owners
 from sales import credit_math
 from sales.models import Payment, Sale
@@ -47,7 +47,43 @@ R = PubMembership.Role
 MANAGERS = (R.OWNER, R.MANAGER)
 
 # A difference up to this many FCFA closes normally; larger is flagged.
+# This is the default; the owner can change it per pub.
 SMALL_DIFFERENCE = Decimal('1000')
+
+
+def get_closing_tolerance(pub):
+    setting = PubSetting.objects.filter(pub=pub).first()
+    if setting is None:
+        return SMALL_DIFFERENCE
+    return Decimal(setting.closing_tolerance)
+
+
+@transaction.atomic
+def set_closing_tolerance(*, pub_id, user, amount, reason):
+    """Owner only: the difference above which a closing is flagged."""
+    require_pub_roles(pub_id=pub_id, user=user, allowed_roles=(R.OWNER,))
+    pub = _lock_pub(pub_id)
+    try:
+        amount = Decimal(str(amount).strip())
+    except Exception:
+        raise ValidationError('The tolerance is not a valid number.')
+    if not amount.is_finite() or amount < 0:
+        raise ValidationError('The tolerance cannot be negative.')
+    if amount.as_tuple().exponent < -2:
+        raise ValidationError('Amount cannot have more than 2 decimal places.')
+    amount = amount.quantize(Decimal('0.01'))
+    reason = _clean(reason, 'A reason', required=True, max_length=500)
+
+    setting, _ = PubSetting.objects.select_for_update().get_or_create(pub=pub)
+    before = str(Decimal(setting.closing_tolerance).quantize(Decimal('0.01')))
+    setting.closing_tolerance = amount
+    setting.save(update_fields=['closing_tolerance', 'updated_at'])
+    record_audit_event(
+        pub=pub, actor=user, action='daily_closing.tolerance_changed',
+        obj=setting, reason=reason,
+        before={'tolerance': before}, after={'tolerance': str(amount)},
+    )
+    return setting
 
 
 def _last_closing(pub):
@@ -151,13 +187,32 @@ def _prepare(pub):
 def preview_closing(*, pub_id, user):
     """What closing now would look like, without saving anything."""
     require_pub_roles(pub_id=pub_id, user=user, allowed_roles=MANAGERS)
-    data = _prepare(Pub.objects.get(pk=pub_id))
+    pub = Pub.objects.get(pk=pub_id)
+    data = _prepare(pub)
+    open_list = list(
+        Sale.objects.filter(pub=pub, status=Sale.Status.OPEN)
+        .select_related('opened_by').order_by('number')[:50]
+    )
     return {
         'period_start': data['first'], 'period_end': data['last'],
         'opening': data['opening'], 'expected': data['expected'],
         'summary': data['summary'], 'open_bills': data['open_bills'],
+        'open_bill_list': open_list,
+        'pending_expenses': data['summary']['pending_expenses'],
+        'pending_movements': data['summary']['pending_movements'],
+        'tolerance': get_closing_tolerance(pub),
         'can_close': data['open_bills'] == 0,
     }
+
+
+def list_closings(*, pub_id, user, limit=30):
+    """The latest closings, newest first. Managers and the owner."""
+    require_pub_roles(pub_id=pub_id, user=user, allowed_roles=MANAGERS)
+    return list(
+        DailyClosing.objects.filter(pub_id=pub_id)
+        .select_related('closed_by').prefetch_related('lines')
+        .order_by('-period_end')[:limit]
+    )
 
 
 @transaction.atomic
@@ -198,6 +253,7 @@ def close_day(*, pub_id, user, counted, reasons=None, idempotency_key=None):
             'before closing.'
         )
 
+    tolerance = get_closing_tolerance(pub)
     needs_review = False
     lines = []
     for source in MoneySource.values:
@@ -212,7 +268,7 @@ def close_day(*, pub_id, user, counted, reasons=None, idempotency_key=None):
                 f'{source}: counted {amounts[source]} but expected '
                 f'{expected}. A reason is required for the difference.'
             )
-        if abs(diff) > SMALL_DIFFERENCE:
+        if abs(diff) > tolerance:
             needs_review = True
         lines.append((source, expected, amounts[source], diff, reason))
 
@@ -244,13 +300,20 @@ def close_day(*, pub_id, user, counted, reasons=None, idempotency_key=None):
     if needs_review:
         big = [
             f'{s}: {_s(d)}' for s, _, _, d, _ in lines
-            if abs(d) > SMALL_DIFFERENCE
+            if abs(d) > tolerance
         ]
         notify_owners(
             pub=pub, kind=Notification.Kind.CLOSING,
             title='Clôture avec écart important',
             body=' ; '.join(big) + f'. Par {user.get_username()}.',
             dedupe_key=f'closing_flagged:{closing.pk}', obj=closing,
+        )
+    else:
+        notify_owners(
+            pub=pub, kind=Notification.Kind.CLOSING,
+            title='Journée clôturée',
+            body=f'Par {user.get_username()}. Aucun écart important.',
+            dedupe_key=f'closing_done:{closing.pk}', obj=closing,
         )
     return closing
 

@@ -1,0 +1,78 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Clôture du {{ closing.period_end|date:"d/m/Y" }}{% endblock %}
+{% block heading %}Clôture du {{ closing.period_end|date:"d/m/Y" }}{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+<p class="back"><a href="{% url 'web:closing' %}">← Clôture de caisse</a></p>
+
+<section class="card">
+  <p>
+    {% if closing.status == 'REOPENED' %}<span class="chip voided">Rouverte</span>
+    {% elif closing.needs_review and not closing.reviewed_at %}<span class="chip warn">À vérifier par le propriétaire</span>
+    {% elif closing.needs_review %}<span class="chip completed">Vérifiée par {{ closing.reviewed_by.get_username }}</span>
+    {% else %}<span class="chip completed">Clôturée</span>{% endif %}
+  </p>
+  <p class="muted">Du {% if closing.period_start %}{{ closing.period_start|date:"d/m/Y H:i" }}{% else %}début{% endif %}
+    au {{ closing.period_end|date:"d/m/Y H:i" }} · par {{ closing.closed_by.get_username }}</p>
+  {% if closing.status == 'REOPENED' %}
+  <p class="muted">Rouverte par {{ closing.reopened_by.get_username }}. Motif : {{ closing.reopen_reason }}</p>
+  {% endif %}
+  <div class="tool-btns">
+    <a class="btn primary" href="{% url 'web:closing_print' closing.pk %}">{% icon 'receipt' 18 %}Imprimer la fiche</a>
+    {% if can_review %}
+    <form method="post" action="{% url 'web:closing_review' closing.pk %}">{% csrf_token %}
+      <button class="btn" type="submit">{% icon 'check' 18 %}Marquer comme vérifiée</button></form>
+    {% endif %}
+  </div>
+</section>
+
+<section>
+  <h2 class="sec">Caisses</h2>
+  <div class="cards">
+    {% for l in lines %}
+    <div class="closing-row{% if l.difference != 0 %} off{% endif %}">
+      <h3>{{ l.get_source_display }}</h3>
+      <dl class="figs">
+        <div><dt>Départ</dt><dd>{{ l.opening|fcfa:request.pub.currency }}</dd></div>
+        <div><dt>Attendu</dt><dd>{{ l.expected|fcfa:request.pub.currency }}</dd></div>
+        <div><dt>Compté</dt><dd>{{ l.counted|fcfa:request.pub.currency }}</dd></div>
+        <div class="diff"><dt>Écart</dt><dd>{{ l.difference|signed_fcfa:request.pub.currency }}</dd></div>
+      </dl>
+      {% if l.reason %}<p class="muted">Motif : {{ l.reason }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="sec">La période en chiffres</h2>
+  <dl class="figs wide">
+    <div><dt>Ventes</dt><dd>{{ summary.sales_count }} · {{ summary.sales_total|fcfa:request.pub.currency }}</dd></div>
+    <div><dt>Ventes annulées</dt><dd>{{ summary.voided_count }}</dd></div>
+    <div><dt>Vendu à crédit</dt><dd>{{ summary.credit_given|fcfa:request.pub.currency }}</dd></div>
+    <div><dt>Crédits remboursés</dt><dd>{{ summary.repayments_received|fcfa:request.pub.currency }}</dd></div>
+    <div><dt>Dépenses</dt><dd>{{ spent|fcfa:request.pub.currency }}</dd></div>
+  </dl>
+  {% if categories %}
+  <p class="muted">Dépenses : {% for name, total in categories %}{{ name }} {{ total|fcfa:request.pub.currency }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  <p class="muted">Argent de départ de la prochaine journée : enregistrez le fond de caisse dans
+    <a href="{% url 'web:movement_new' %}">Argent dans la caisse</a>.</p>
+</section>
+
+{% if can_reopen %}
+<details class="card danger cancel">
+  <summary>{% icon 'lock' 18 %}Rouvrir cette clôture</summary>
+  <p class="muted">Seule la dernière clôture peut être rouverte. Une nouvelle clôture la remplacera.</p>
+  <form method="post" action="{% url 'web:closing_reopen' closing.pk %}">{% csrf_token %}
+    <label>Motif (obligatoire)
+      <textarea name="reason" rows="2" required maxlength="500"></textarea>
+    </label>
+    <button class="btn danger" type="submit">Rouvrir</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

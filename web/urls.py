@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import customer_views as cv
+from . import closing_views as clv
 from . import money_views as mv
 from . import views
 
@@ -85,6 +86,19 @@ urlpatterns = [
          name='money_category_add'),
     path('depenses/<str:kind>/<uuid:obj_id>/<str:action>/', mv.money_action,
          name='money_action'),
+
+    # Daily closing
+    path('cloture/', clv.closing_page, name='closing'),
+    path('cloture/tolerance/', clv.closing_tolerance,
+         name='closing_tolerance'),
+    path('cloture/<uuid:closing_id>/', clv.closing_detail,
+         name='closing_detail'),
+    path('cloture/<uuid:closing_id>/imprimer/', clv.closing_print,
+         name='closing_print'),
+    path('cloture/<uuid:closing_id>/verifier/', clv.closing_review,
+         name='closing_review'),
+    path('cloture/<uuid:closing_id>/rouvrir/', clv.closing_reopen,
+         name='closing_reopen'),
     path('caisse/bons/<uuid:slip_id>/imprimer/', views.slip_queue_print,
          name='slip_print'),
 ]

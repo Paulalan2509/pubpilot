@@ -1,0 +1,127 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Clôture de caisse{% endblock %}
+{% block heading %}Clôture de caisse{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+{% if problem %}
+<p class="empty">{{ problem }}</p>
+{% elif step == 'compare' %}
+
+<section class="card">
+  <h2 class="sec">Comparaison avec le système</h2>
+  <p class="muted">Vérifiez les écarts. Un motif est obligatoire pour chaque écart.
+    Au-dessus de {{ tolerance|fcfa:request.pub.currency }}, le propriétaire est prévenu.</p>
+  <form method="post" action="{% url 'web:closing' %}" class="closing-form">{% csrf_token %}
+    <input type="hidden" name="step" value="close">
+    <input type="hidden" name="key" value="{{ key }}">
+    {% for r in rows %}
+    <input type="hidden" name="count_{{ r.source }}" value="{{ form|get_item:r.source }}">
+    <div class="closing-row{% if r.big %} big{% elif r.difference != 0 %} off{% endif %}">
+      <h3>{{ r.label }}</h3>
+      <dl class="figs">
+        <div><dt>Départ</dt><dd>{{ r.opening|fcfa:request.pub.currency }}</dd></div>
+        <div><dt>Attendu</dt><dd>{{ r.expected|fcfa:request.pub.currency }}</dd></div>
+        <div><dt>Compté</dt><dd>{{ r.counted|fcfa:request.pub.currency }}</dd></div>
+        <div class="diff"><dt>Écart</dt><dd>{{ r.difference|signed_fcfa:request.pub.currency }}</dd></div>
+      </dl>
+      {% if r.needs_reason %}
+      <label>Motif de l'écart (obligatoire)
+        <input name="reason_{{ r.source }}" value="{{ r.reason }}" maxlength="500" required autocomplete="off">
+      </label>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if any_big %}<p class="muted">Un écart dépasse {{ tolerance|fcfa:request.pub.currency }} : la clôture sera signalée au propriétaire.</p>{% endif %}
+    <div class="tool-btns">
+      <button class="btn primary big" type="submit">{% icon 'lock' 18 %}Confirmer la clôture</button>
+      <a class="btn" href="{% url 'web:closing' %}">Recompter</a>
+    </div>
+  </form>
+</section>
+
+{% else %}
+
+{% if preview.open_bills %}
+<section class="card">
+  <h2 class="sec">{{ preview.open_bills }} note{{ preview.open_bills|pluralize }} encore ouverte{{ preview.open_bills|pluralize }}</h2>
+  <p class="muted">Terminez ou supprimez chaque note avant de clôturer la journée.</p>
+  <div class="cards">
+    {% for s in preview.open_bill_list %}
+    <a class="rowcard" href="{% url 'web:sale_detail' s.pk %}">
+      <span class="rc-text"><strong>Note n°{{ s.number }}{% if s.table_name %} · {{ s.table_name }}{% endif %}</strong>
+        <span class="muted">{{ s.opened_by.get_username }} · {{ s.total_amount|fcfa:request.pub.currency }}</span></span>
+      {% icon 'down' 18 %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+
+<section class="kpis">
+  <div class="kpi"><div><p class="kpi-label">Ventes depuis la dernière clôture</p>
+    <p class="kpi-value">{{ preview.summary.sales_total|fcfa:request.pub.currency }}</p>
+    <p class="kpi-note">{{ preview.summary.sales_count }} vente{{ preview.summary.sales_count|pluralize }}{% if preview.summary.voided_count %} · {{ preview.summary.voided_count }} annulée{{ preview.summary.voided_count|pluralize }}{% endif %}</p></div></div>
+  <div class="kpi"><div><p class="kpi-label">Dépenses</p>
+    <p class="kpi-value">{{ spent|fcfa:request.pub.currency }}</p>
+    <p class="kpi-note">{% if preview.period_start %}depuis le {{ preview.period_start|date:"d/m H:i" }}{% else %}depuis le début{% endif %}</p></div></div>
+  {% if preview.summary.credit_given != '0.00' %}
+  <div class="kpi"><div><p class="kpi-label">Vendu à crédit</p>
+    <p class="kpi-value">{{ preview.summary.credit_given|fcfa:request.pub.currency }}</p>
+    <p class="kpi-note">pas dans la caisse</p></div></div>
+  {% endif %}
+</section>
+
+{% if pending_total %}
+<div class="notice warn" role="status">{% icon 'alert' 18 %}{{ pending_total }} dépense{{ pending_total|pluralize }} ou mouvement{{ pending_total|pluralize }} en attente d'approbation ne comptent pas encore.
+  <a href="{% url 'web:money' %}">Voir</a></div>
+{% endif %}
+
+<section class="card">
+  <h2 class="sec">Comptez la caisse</h2>
+  <p class="muted">Comptez ce qu'il y a vraiment dans chaque caisse, puis saisissez les montants. Le montant attendu s'affiche après.</p>
+  <form method="post" action="{% url 'web:closing' %}" class="closing-form">{% csrf_token %}
+    <input type="hidden" name="step" value="compare">
+    {% for code, label in sources %}
+    <label>{{ label }} compté (FCFA)
+      <input name="count_{{ code }}" inputmode="decimal" value="{{ form|get_item:code }}" required autocomplete="off">
+    </label>
+    {% endfor %}
+    <button class="btn primary big" type="submit">Comparer</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+
+<section>
+  <h2 class="sec">Dernières clôtures</h2>
+  <div class="cards">
+    {% for c in history %}
+    <a class="rowcard" href="{% url 'web:closing_detail' c.pk %}">
+      <span class="rc-text"><strong>{{ c.period_end|date:"d/m/Y H:i" }}
+        {% if c.status == 'REOPENED' %}<span class="chip voided">Rouverte</span>
+        {% elif c.needs_review and not c.reviewed_at %}<span class="chip warn">À vérifier</span>
+        {% elif c.needs_review %}<span class="chip completed">Vérifiée</span>
+        {% else %}<span class="chip completed">Clôturée</span>{% endif %}</strong>
+        <span class="muted">par {{ c.closed_by.get_username }} · écart {{ c.total_diff|signed_fcfa:request.pub.currency }}</span></span>
+      {% icon 'down' 18 %}
+    </a>
+    {% empty %}<p class="empty">Aucune clôture pour l'instant.</p>{% endfor %}
+  </div>
+</section>
+
+{% if is_owner %}
+<section class="card" id="reglages">
+  <h2 class="sec">Réglages de la clôture</h2>
+  <form method="post" action="{% url 'web:closing_tolerance' %}" class="inline-form">{% csrf_token %}
+    <label>Écart toléré avant d'alerter le propriétaire (FCFA)
+      <input name="amount" inputmode="numeric" value="{{ tolerance|floatformat:0 }}" required>
+    </label>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="muted">Un écart plus grand que ce montant signale la clôture. Le propriétaire est prévenu à chaque clôture, avec ou sans écart.</p>
+</section>
+{% endif %}
+{% endblock %}
