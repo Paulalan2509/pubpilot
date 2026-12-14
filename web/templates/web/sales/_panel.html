@@ -1,11 +1,15 @@
 {% load ui %}<section id="bill" class="card bill" aria-live="polite">
-  <h2 class="bill-head">Note n°{{ sale.number }}{% if sale.table_name %} <span class="muted">· {{ sale.table_name }}</span>{% endif %}</h2>
+  <h2 class="bill-head">Note n°{{ sale.number }}{% if sale.table_name %} <span class="muted">· {{ sale.table_name }}</span>{% endif %}
+    <span class="chip state-{{ state }}">{{ state_label }}</span></h2>
 
   {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+  {% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
 
   {% if items %}
+  {% if unsent_lines %}
+  {% if sent_lines %}<h3 class="sub">À envoyer</h3>{% endif %}
   <ul class="lines">
-    {% for line in lines %}
+    {% for line in unsent_lines %}
     <li>
       <span class="what"><strong>{{ line.product_name }}</strong>
         <span class="muted">{{ line.unit_name }} · {{ line.unit_price|fcfa:currency }}</span></span>
@@ -28,8 +32,38 @@
     </li>
     {% endfor %}
   </ul>
+  {% endif %}
+
+  {% if sent_lines %}
+  <h3 class="sub">{% icon 'lock' 15 %}Envoyé en caisse</h3>
+  <ul class="lines sent">
+    {% for line in sent_lines %}
+    <li>
+      <span class="what"><strong>{{ line.product_name }}</strong>
+        <span class="muted">{{ line.unit_name }} · {{ line.unit_price|fcfa:currency }}</span></span>
+      <span class="qty">× {{ line.quantity|qty }}</span>
+      <span class="amount">{{ line.line_total|fcfa:currency }}</span>
+      {% if is_payer and paid == 0 %}
+      <details class="sent-remove">
+        <summary>Retirer un article envoyé</summary>
+        <form hx-post="{% url 'web:sale_remove_item' sale.pk line.last_id %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input name="reason" placeholder="Motif (obligatoire)" required maxlength="200" autocomplete="off">
+          <button class="btn small danger" type="submit">Retirer 1</button>
+        </form>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% else %}
   <p class="empty">Touchez un produit pour l'ajouter.</p>
+  {% endif %}
+
+  {% if n_unsent %}
+  <form hx-post="{% url 'web:sale_send' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <button class="btn primary big wide" type="submit">{% icon 'receipt' 20 %}Envoyer à la caisse ({{ n_unsent }})</button>
+  </form>
   {% endif %}
 
   <dl class="totals">
@@ -38,6 +72,7 @@
     <div class="due"><dt>Reste à payer</dt><dd>{{ balance|fcfa:currency }}</dd></div>
   </dl>
 
+  {% if is_payer %}
   {% if items and balance > 0 %}
   <form class="pay" hx-post="{% url 'web:sale_pay' sale.pk %}" hx-target="#bill" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="key" value="{{ pay_key }}">
@@ -71,6 +106,34 @@
   </form>
   {% elif items %}
   <p class="muted hint">Encaissez le solde pour clôturer la note.</p>
+  {% endif %}
+
+  {% if items %}
+  <div class="print-actions">
+    <form method="post" action="{% url 'web:sale_provisional' sale.pk %}">{% csrf_token %}
+      <button class="btn wide" type="submit">{% icon 'receipt' 18 %}Facture provisoire{% if sale.provisional_print_count %} <span class="muted">· imprimée {{ sale.provisional_print_count }}×</span>{% endif %}</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if slips %}
+  <ul class="slips">
+    {% for slip in slips %}
+    <li><span><strong>Bon n°{{ slip.number }}</strong>
+      <span class="muted">· {% if slip.print_count %}imprimé {{ slip.print_count }}×{% else %}pas encore imprimé{% endif %}</span></span>
+      <form method="post" action="{% url 'web:slip_print' slip.pk %}">{% csrf_token %}
+        <input type="hidden" name="back" value="{% url 'web:sale_detail' sale.pk %}">
+        <button class="btn small" type="submit">{% if slip.print_count %}Réimprimer{% else %}Imprimer{% endif %}</button>
+      </form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  {% if state == 'awaiting' %}
+  <p class="hint wait">Facture provisoire remise. Le client paie à la caisse.</p>
+  {% elif state == 'sent' %}
+  <p class="hint wait">Bon envoyé. Récupérez-le à la caisse, puis portez-le au bar.</p>
+  {% endif %}
   {% endif %}
 </section>
 {% if oob %}{% include 'web/sales/_bar.html' %}{% endif %}
