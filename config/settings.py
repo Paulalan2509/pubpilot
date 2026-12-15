@@ -158,3 +158,8 @@ LOGIN_URL = 'web:login'
 LOGIN_REDIRECT_URL = 'web:pub_switch'
 SESSION_COOKIE_AGE = 60 * 60 * 12
 SESSION_SAVE_EVERY_REQUEST = True
+
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+

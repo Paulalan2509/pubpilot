@@ -1,0 +1,138 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}{{ product.name }}{% endblock %}
+{% block heading %}{{ product.name }}{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:product_list' %}">← Produits</a></p>
+
+<section class="card prod-head">
+  {% if product.image %}<img class="photo big" src="{{ product.image.url }}" alt="">
+  {% else %}<span class="photo big t{{ product.category.name|badge_tone }}">{{ product.name|initials }}</span>{% endif %}
+  <div>
+    <p>{% if product.is_active %}<span class="chip completed">Actif</span>{% else %}<span class="chip voided">Désactivé</span>{% endif %}</p>
+    <p class="muted">{{ product.category.name }} · unité de stock : {{ product.stock_unit.name_fr }}</p>
+    {% if product.track_inventory %}<p><strong>Stock : {{ balance.quantity|qty|default:"0" }}</strong>
+      {% if balance and balance.average_unit_cost %}<span class="muted"> · coût moyen {{ balance.average_unit_cost|fcfa:request.pub.currency }}</span>{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="sec">Unités et prix</h2>
+  {% for u in units %}
+  <div class="closing-row{% if not u.is_active %} off{% endif %}">
+    <h3>{{ u.unit.name_fr }}
+      {% if u.is_default_sale_unit %}<span class="chip completed">Vente par défaut</span>{% endif %}
+      {% if u.is_default_purchase_unit %}<span class="chip completed">Achat par défaut</span>{% endif %}
+      {% if not u.is_active %}<span class="chip voided">Inactive</span>{% endif %}</h3>
+    <p class="muted">1 {{ u.unit.name_fr }} = {{ u.conversion_factor|qty }} {{ product.stock_unit.name_fr }}
+      {% if u.is_sellable %}· vendable : {{ u.current_price|fcfa:request.pub.currency }}{% endif %}
+      {% if u.is_purchasable %}· achetable{% endif %}</p>
+    {% if u.is_sellable %}
+    <form method="post" action="{% url 'web:price_change' product.pk u.pk %}" class="inline-form">{% csrf_token %}
+      <label>Nouveau prix <input name="price" inputmode="decimal" required></label>
+      <label>Motif <input name="reason" maxlength="255" required autocomplete="off"></label>
+      <button class="btn" type="submit">Changer le prix</button>
+    </form>
+    {% endif %}
+    <details class="more">
+      <summary>Réglages de l'unité</summary>
+      <form method="post" action="{% url 'web:unit_update' product.pk u.pk %}" class="closing-form">{% csrf_token %}
+        <label class="check"><input type="checkbox" name="is_active"{% if u.is_active %} checked{% endif %}> Active</label>
+        <label class="check"><input type="checkbox" name="is_sellable"{% if u.is_sellable %} checked{% endif %}> Vendable</label>
+        <label class="check"><input type="checkbox" name="is_purchasable"{% if u.is_purchasable %} checked{% endif %}> Achetable</label>
+        <label class="check"><input type="checkbox" name="make_default_sale"{% if u.is_default_sale_unit %} checked{% endif %}> Unité de vente par défaut</label>
+        <label class="check"><input type="checkbox" name="make_default_purchase"{% if u.is_default_purchase_unit %} checked{% endif %}> Unité d'achat par défaut</label>
+        <button class="btn" type="submit">Enregistrer</button>
+      </form>
+      <p class="muted">Le contenu d'une unité ne change pas. Pour une autre taille, ajoutez une nouvelle unité.</p>
+    </details>
+  </div>
+  {% endfor %}
+</section>
+
+{% if free_units %}
+<section class="card">
+  <h2 class="sec">Ajouter une unité</h2>
+  <form method="post" action="{% url 'web:unit_add' product.pk %}" class="closing-form">{% csrf_token %}
+    <label>Unité
+      <select name="unit">{% for fu in free_units %}<option value="{{ fu.pk }}">{{ fu.name_fr }}</option>{% endfor %}</select>
+    </label>
+    <label>Contient combien de {{ product.stock_unit.name_fr|lower }} ?
+      <input name="conversion_factor" inputmode="decimal" required placeholder="Ex. 12">
+    </label>
+    <label>Prix de vente (FCFA)
+      <input name="price" inputmode="decimal" placeholder="0 si elle ne sert qu'à acheter">
+    </label>
+    <label class="check"><input type="checkbox" name="is_sellable" checked> Vendable</label>
+    <label class="check"><input type="checkbox" name="is_purchasable" checked> Achetable</label>
+    <button class="btn" type="submit">Ajouter l'unité</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="sec">Informations</h2>
+  <form method="post" action="{% url 'web:product_update' product.pk %}" class="closing-form">{% csrf_token %}
+    <label>Nom <input name="name" value="{{ product.name }}" required maxlength="200"></label>
+    <label>Catégorie
+      <select name="category">
+        {% for c in categories %}<option value="{{ c.pk }}"{% if c.pk == product.category_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        {% if not product.category.is_active %}<option value="{{ product.category_id }}" selected>{{ product.category.name }}</option>{% endif %}
+      </select>
+    </label>
+    <label>Description <textarea name="description" rows="2" maxlength="2000">{{ product.description }}</textarea></label>
+    <label>Code <input name="sku" value="{{ product.sku }}" maxlength="50"></label>
+    <label>Code-barres <input name="barcode" value="{{ product.barcode }}" maxlength="100"></label>
+    <label>Seuil d'alerte de stock <input name="reorder_level" inputmode="decimal" value="{{ product.reorder_level|default_if_none:''|qty }}"></label>
+    <label class="check"><input type="checkbox" name="track_inventory"{% if product.track_inventory %} checked{% endif %}> Suivre le stock</label>
+    <button class="btn primary" type="submit">Enregistrer</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2 class="sec">Photo</h2>
+  <form method="post" action="{% url 'web:product_photo' product.pk %}" enctype="multipart/form-data" class="closing-form">{% csrf_token %}
+    <label>Prendre ou choisir une photo
+      <input type="file" name="image" accept="image/*" required>
+    </label>
+    <button class="btn" type="submit">Enregistrer la photo</button>
+  </form>
+  {% if product.image %}
+  <form method="post" action="{% url 'web:product_photo' product.pk %}">{% csrf_token %}
+    <input type="hidden" name="remove" value="1">
+    <button class="btn" type="submit">Retirer la photo</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if history %}
+<section class="card">
+  <h2 class="sec">Historique des prix</h2>
+  <ul class="plain">
+    {% for h in history %}
+    <li>{{ h.effective_from|date:"d/m/Y H:i" }} · {{ h.product_unit.unit.name_fr }} · <strong>{{ h.price|fcfa:request.pub.currency }}</strong>
+      <span class="muted">{{ h.reason }}{% if h.changed_by %} · {{ h.changed_by.get_username }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if product.is_active %}
+<details class="card danger cancel">
+  <summary>{% icon 'trash' 18 %}Désactiver ce produit</summary>
+  <p class="muted">Le produit n'apparaît plus à la vente. L'historique des ventes et du stock est gardé, et vous pouvez le réactiver.</p>
+  <form method="post" action="{% url 'web:product_active' product.pk %}">{% csrf_token %}
+    <input type="hidden" name="active" value="0">
+    <label>Motif (obligatoire) <textarea name="reason" rows="2" required maxlength="500"></textarea></label>
+    <button class="btn danger" type="submit">Désactiver</button>
+  </form>
+</details>
+{% else %}
+<form method="post" action="{% url 'web:product_active' product.pk %}">{% csrf_token %}
+  <input type="hidden" name="active" value="1">
+  <button class="btn primary" type="submit">Réactiver ce produit</button>
+</form>
+{% endif %}
+{% endblock %}

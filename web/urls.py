@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import customer_views as cv
+from . import catalog_views as pv
 from . import closing_views as clv
 from . import money_views as mv
 from . import views
@@ -86,6 +87,31 @@ urlpatterns = [
          name='money_category_add'),
     path('depenses/<str:kind>/<uuid:obj_id>/<str:action>/', mv.money_action,
          name='money_action'),
+
+    # Catalogue
+    path('produits/', pv.product_list, name='product_list'),
+    path('produits/nouveau/', pv.product_new, name='product_new'),
+    path('produits/categories/', pv.category_list, name='category_list'),
+    path('produits/categories/ajouter/', pv.category_add,
+         name='category_add'),
+    path('produits/categories/<uuid:category_id>/renommer/',
+         pv.category_rename, name='category_rename'),
+    path('produits/categories/<uuid:category_id>/actif/',
+         pv.category_active, name='category_active'),
+    path('produits/<uuid:product_id>/', pv.product_detail,
+         name='product_detail'),
+    path('produits/<uuid:product_id>/modifier/', pv.product_update,
+         name='product_update'),
+    path('produits/<uuid:product_id>/photo/', pv.product_photo,
+         name='product_photo'),
+    path('produits/<uuid:product_id>/actif/', pv.product_active,
+         name='product_active'),
+    path('produits/<uuid:product_id>/unites/ajouter/', pv.unit_add,
+         name='unit_add'),
+    path('produits/<uuid:product_id>/unites/<uuid:unit_id>/',
+         pv.unit_update, name='unit_update'),
+    path('produits/<uuid:product_id>/unites/<uuid:unit_id>/prix/',
+         pv.price_change, name='price_change'),
 
     # Daily closing
     path('cloture/', clv.closing_page, name='closing'),

@@ -33,6 +33,10 @@
       <p class="menu-title">Mon pub</p>
       <a href="{% url 'web:settings' %}" {% if page|slice:":8" == 'settings' %}class="on" aria-current="page"{% endif %}>{% icon 'gear' %}<span>Réglages</span></a>
       {% endif %}
+      {% if request.membership.role == 'OWNER' or request.membership.role == 'MANAGER' %}
+      <p class="menu-title">Catalogue</p>
+      <a href="{% url 'web:product_list' %}" {% if page|slice:":7" == 'product' or page|slice:":8" == 'category' %}class="on" aria-current="page"{% endif %}>{% icon 'box' %}<span>Produits</span></a>
+      {% endif %}
       {% if request.membership.role != 'EMPLOYEE' %}
       <p class="menu-title">Caisse</p>
       <a href="{% url 'web:money' %}" {% if page == 'money' or page == 'expense_new' or page == 'movement_new' %}class="on" aria-current="page"{% endif %}>{% icon 'wallet' %}<span>Dépenses</span></a>

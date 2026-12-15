@@ -1,0 +1,42 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Produits{% endblock %}
+{% block heading %}Produits{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+<div class="tool-btns">
+  <a class="btn primary" href="{% url 'web:product_new' %}">{% icon 'plus' 18 %}Nouveau produit</a>
+  <a class="btn" href="{% url 'web:category_list' %}">Catégories</a>
+</div>
+
+<form method="get" class="filters">
+  <label class="sr" for="q">Chercher un produit</label>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Chercher un produit" autocomplete="off">
+  <select name="categorie" aria-label="Catégorie">
+    <option value="">Toutes les catégories</option>
+    {% for c in categories %}<option value="{{ c.pk }}"{% if c.pk|stringformat:"s" == category_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <select name="statut" aria-label="État">
+    <option value="actifs"{% if status == 'actifs' %} selected{% endif %}>Actifs</option>
+    <option value="inactifs"{% if status == 'inactifs' %} selected{% endif %}>Désactivés</option>
+    <option value="tous"{% if status == 'tous' %} selected{% endif %}>Tous</option>
+  </select>
+  <button class="btn" type="submit">Filtrer</button>
+</form>
+
+<div class="cards">
+  {% for r in rows %}
+  <a class="rowcard" href="{% url 'web:product_detail' r.p.pk %}">
+    {% if r.p.image %}<img class="photo" src="{{ r.p.image.url }}" alt="" loading="lazy">
+    {% else %}<span class="photo t{{ r.p.category.name|badge_tone }}">{{ r.p.name|initials }}</span>{% endif %}
+    <span class="rc-text"><strong>{{ r.p.name }}
+      {% if not r.p.is_active %}<span class="chip voided">Désactivé</span>{% endif %}
+      {% if r.low %}<span class="chip warn">Stock bas</span>{% endif %}</strong>
+      <span class="muted">{{ r.p.category.name }}{% if r.sale %} · {{ r.sale.current_price|fcfa:request.pub.currency }} / {{ r.sale.unit.name_fr }}{% endif %}{% if r.p.track_inventory and r.qty is not None %} · stock {{ r.qty|qty }}{% endif %}</span></span>
+    {% icon 'down' 18 %}
+  </a>
+  {% empty %}<p class="empty">Aucun produit ne correspond.</p>{% endfor %}
+</div>
+{% endblock %}

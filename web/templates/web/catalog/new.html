@@ -1,0 +1,43 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Nouveau produit{% endblock %}
+{% block heading %}Nouveau produit{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:product_list' %}">← Produits</a></p>
+<section class="card">
+  <form method="post" class="closing-form">{% csrf_token %}
+    <label>Nom du produit
+      <input name="name" value="{{ form.name }}" required maxlength="200" autocomplete="off">
+    </label>
+    <label>Catégorie
+      <select name="category">
+        <option value="">Choisir…</option>
+        {% for c in categories %}<option value="{{ c.pk }}"{% if c.pk|stringformat:"s" == form.category %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>…ou une nouvelle catégorie
+      <input name="new_category" value="{{ form.new_category }}" maxlength="100" autocomplete="off">
+    </label>
+    <label>Unité de stock
+      <select name="unit">
+        {% for u in units %}<option value="{{ u.pk }}"{% if u.pk|stringformat:"s" == form.unit %} selected{% endif %}>{{ u.name_fr }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Prix de vente (FCFA)
+      <input name="price" inputmode="decimal" value="{{ form.price }}" required>
+    </label>
+    <label>Prix d'achat (FCFA)
+      <input name="cost_price" inputmode="decimal" value="{{ form.cost_price }}" placeholder="Facultatif">
+    </label>
+    <label>Stock de départ
+      <input name="opening_stock" inputmode="decimal" value="{{ form.opening_stock }}" placeholder="0">
+    </label>
+    <label>Seuil d'alerte de stock
+      <input name="reorder_level" inputmode="decimal" value="{{ form.reorder_level }}" placeholder="Facultatif">
+    </label>
+    <button class="btn primary big" type="submit">Créer le produit</button>
+  </form>
+  <p class="muted">Vous pourrez ensuite ajouter une photo et d'autres unités, par exemple une caisse de 12.</p>
+</section>
+{% endblock %}
