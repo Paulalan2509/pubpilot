@@ -1,0 +1,26 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Livraisons{% endblock %}
+{% block heading %}Livraisons{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<div class="tool-btns">
+  <a class="btn primary" href="{% url 'web:delivery_new' %}">{% icon 'plus' 18 %}Nouvelle livraison</a>
+  <a class="btn{% if show == 'brouillons' %} primary{% endif %}" href="?statut=brouillons">Brouillons</a>
+  <a class="btn{% if show == 'recues' %} primary{% endif %}" href="?statut=recues">Reçues</a>
+  <a class="btn{% if show == 'toutes' %} primary{% endif %}" href="?statut=toutes">Toutes</a>
+</div>
+<div class="cards">
+  {% for d in deliveries %}
+  <a class="rowcard" href="{% url 'web:delivery_detail' d.pk %}">
+    <span class="rc-text"><strong>{{ d.supplier.name }} · {{ d.delivery_date|date:"d/m/Y" }}
+      {% if d.status == 'RECEIVED' %}<span class="chip completed">Reçue</span>
+      {% elif d.status == 'DRAFT' %}<span class="chip warn">Brouillon</span>
+      {% else %}<span class="chip voided">Annulée</span>{% endif %}</strong>
+      <span class="muted">{{ d.n_items }} ligne{{ d.n_items|pluralize }}{% if d.reference %} · {{ d.reference }}{% endif %}{% if is_manager %} · {{ d.total|fcfa:request.pub.currency }}{% endif %}</span></span>
+    {% icon 'down' 18 %}
+  </a>
+  {% empty %}<p class="empty">Aucune livraison.</p>{% endfor %}
+</div>
+{% endblock %}

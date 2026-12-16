@@ -1,0 +1,29 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Nouvelle livraison{% endblock %}
+{% block heading %}Nouvelle livraison{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:delivery_list' %}">← Livraisons</a></p>
+<section class="card">
+  {% if not suppliers %}
+  <p class="empty">Aucun fournisseur.{% if can_add_supplier %} <a href="{% url 'web:supplier_list' %}">Ajoutez-en un</a> d'abord.{% else %} Demandez à un gérant d'en ajouter un.{% endif %}</p>
+  {% else %}
+  <form method="post" class="closing-form">{% csrf_token %}
+    <label>Fournisseur
+      <select name="supplier" required>
+        {% for s in suppliers %}<option value="{{ s.pk }}"{% if s.pk|stringformat:"s" == form.supplier %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Numéro du bon ou de la facture
+      <input name="reference" value="{{ form.reference }}" maxlength="100" autocomplete="off" placeholder="Facultatif">
+    </label>
+    <label>Date de livraison
+      <input type="date" name="delivery_date" value="{{ form.delivery_date }}">
+    </label>
+    <label>Notes <textarea name="notes" rows="2" maxlength="2000">{{ form.notes }}</textarea></label>
+    <button class="btn primary big" type="submit">Commencer la livraison</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

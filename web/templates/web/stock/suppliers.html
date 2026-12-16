@@ -1,0 +1,34 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Fournisseurs{% endblock %}
+{% block heading %}Fournisseurs{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+
+<section class="card">
+  <h2 class="sec">Ajouter un fournisseur</h2>
+  <form method="post" action="{% url 'web:supplier_add' %}" class="closing-form">{% csrf_token %}
+    <label>Nom <input name="name" required maxlength="200" autocomplete="off"></label>
+    <label>Contact <input name="contact_person" maxlength="200"></label>
+    <label>Téléphone <input name="phone_number" inputmode="tel" maxlength="50"></label>
+    <label>Notes <textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+    <button class="btn primary" type="submit">Ajouter</button>
+  </form>
+</section>
+
+<div class="tool-btns">
+  <a class="btn{% if show == 'actifs' %} primary{% endif %}" href="?statut=actifs">Actifs</a>
+  <a class="btn{% if show == 'tous' %} primary{% endif %}" href="?statut=tous">Tous</a>
+</div>
+<div class="cards">
+  {% for s in suppliers %}
+  <a class="rowcard" href="{% url 'web:supplier_detail' s.pk %}">
+    <span class="photo t{{ s.name|badge_tone }}">{{ s.name|initials }}</span>
+    <span class="rc-text"><strong>{{ s.name }}{% if not s.is_active %} <span class="chip voided">Désactivé</span>{% endif %}</strong>
+      <span class="muted">{{ s.phone_number|default:"Pas de téléphone" }}</span></span>
+    {% icon 'down' 18 %}
+  </a>
+  {% empty %}<p class="empty">Aucun fournisseur. Ajoutez le premier ci-dessus.</p>{% endfor %}
+</div>
+{% endblock %}

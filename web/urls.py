@@ -4,6 +4,7 @@ from . import customer_views as cv
 from . import catalog_views as pv
 from . import closing_views as clv
 from . import money_views as mv
+from . import stock_views as sv
 from . import views
 
 app_name = 'web'
@@ -112,6 +113,31 @@ urlpatterns = [
          pv.unit_update, name='unit_update'),
     path('produits/<uuid:product_id>/unites/<uuid:unit_id>/prix/',
          pv.price_change, name='price_change'),
+
+    # Stock, suppliers, deliveries
+    path('stock/', sv.stock_page, name='stock_page'),
+    path('fournisseurs/', sv.supplier_list, name='supplier_list'),
+    path('fournisseurs/ajouter/', sv.supplier_add, name='supplier_add'),
+    path('fournisseurs/<uuid:supplier_id>/', sv.supplier_detail,
+         name='supplier_detail'),
+    path('fournisseurs/<uuid:supplier_id>/modifier/', sv.supplier_update,
+         name='supplier_update'),
+    path('fournisseurs/<uuid:supplier_id>/actif/', sv.supplier_active,
+         name='supplier_active'),
+    path('livraisons/', sv.delivery_list, name='delivery_list'),
+    path('livraisons/nouvelle/', sv.delivery_new, name='delivery_new'),
+    path('livraisons/<uuid:delivery_id>/', sv.delivery_detail,
+         name='delivery_detail'),
+    path('livraisons/<uuid:delivery_id>/produit/', sv.delivery_item_add,
+         name='delivery_item_add'),
+    path('livraisons/<uuid:delivery_id>/ligne/<uuid:item_id>/retirer/',
+         sv.delivery_item_remove, name='delivery_item_remove'),
+    path('livraisons/<uuid:delivery_id>/ligne/<uuid:item_id>/prix/',
+         sv.delivery_item_cost, name='delivery_item_cost'),
+    path('livraisons/<uuid:delivery_id>/receptionner/', sv.delivery_receive,
+         name='delivery_receive'),
+    path('livraisons/<uuid:delivery_id>/annuler/', sv.delivery_discard,
+         name='delivery_discard'),
 
     # Daily closing
     path('cloture/', clv.closing_page, name='closing'),

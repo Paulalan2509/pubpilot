@@ -1,0 +1,39 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}{{ supplier.name }}{% endblock %}
+{% block heading %}{{ supplier.name }}{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:supplier_list' %}">← Fournisseurs</a></p>
+
+<section class="card">
+  <form method="post" action="{% url 'web:supplier_update' supplier.pk %}" class="closing-form">{% csrf_token %}
+    <label>Nom <input name="name" value="{{ supplier.name }}" required maxlength="200"></label>
+    <label>Contact <input name="contact_person" value="{{ supplier.contact_person }}" maxlength="200"></label>
+    <label>Téléphone <input name="phone_number" value="{{ supplier.phone_number }}" inputmode="tel" maxlength="50"></label>
+    <label>Notes <textarea name="notes" rows="2" maxlength="2000">{{ supplier.notes }}</textarea></label>
+    <button class="btn primary" type="submit">Enregistrer</button>
+  </form>
+  <form method="post" action="{% url 'web:supplier_active' supplier.pk %}">{% csrf_token %}
+    <input type="hidden" name="active" value="{% if supplier.is_active %}0{% else %}1{% endif %}">
+    <button class="btn" type="submit">{% if supplier.is_active %}Désactiver{% else %}Réactiver{% endif %}</button>
+  </form>
+</section>
+
+<section>
+  <h2 class="sec">Livraisons</h2>
+  <div class="cards">
+    {% for d in deliveries %}
+    <a class="rowcard" href="{% url 'web:delivery_detail' d.pk %}">
+      <span class="rc-text"><strong>{{ d.delivery_date|date:"d/m/Y" }}{% if d.reference %} · {{ d.reference }}{% endif %}
+        {% if d.status == 'RECEIVED' %}<span class="chip completed">Reçue</span>
+        {% elif d.status == 'DRAFT' %}<span class="chip warn">Brouillon</span>
+        {% else %}<span class="chip voided">Annulée</span>{% endif %}</strong>
+        <span class="muted">{{ d.total|fcfa:request.pub.currency }}</span></span>
+      {% icon 'down' 18 %}
+    </a>
+    {% empty %}<p class="empty">Aucune livraison.</p>{% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Livraison{% endblock %}
+{% block heading %}Livraison {{ delivery.delivery_date|date:"d/m/Y" }}{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:delivery_list' %}">← Livraisons</a></p>
+
+<section class="card">
+  <p><strong>{{ delivery.supplier.name }}</strong>
+    {% if delivery.status == 'RECEIVED' %}<span class="chip completed">Reçue</span>
+    {% elif draft %}<span class="chip warn">Brouillon</span>
+    {% else %}<span class="chip voided">Annulée</span>{% endif %}</p>
+  <p class="muted">{% if delivery.reference %}Bon n° {{ delivery.reference }} · {% endif %}Créée par {{ delivery.created_by.get_username }}{% if delivery.received_by %} · Réceptionnée par {{ delivery.received_by.get_username }}{% endif %}</p>
+  {% if delivery.notes %}<p>{{ delivery.notes }}</p>{% endif %}
+</section>
+
+<section>
+  <h2 class="sec">Produits livrés</h2>
+  <div class="cards">
+    {% for i in items %}
+    <div class="rowcard static">
+      <span class="rc-text"><strong>{{ i.product_unit.product.name }}</strong>
+        <span class="muted">{{ i.quantity|qty }} {{ i.product_unit.unit.name_fr }}{% if is_manager and i.unit_cost %} × {{ i.unit_cost|fcfa:request.pub.currency }} = {{ i.line|fcfa:request.pub.currency }}{% endif %}</span></span>
+      {% if draft %}
+      {% if is_manager %}
+      <form method="post" action="{% url 'web:delivery_item_cost' delivery.pk i.pk %}" class="inline-form">{% csrf_token %}
+        <input name="unit_cost" inputmode="decimal" value="{{ i.unit_cost|default_if_none:'' }}" aria-label="Prix d'achat par unité" placeholder="Prix d'achat" size="8">
+        <button class="btn" type="submit">OK</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'web:delivery_item_remove' delivery.pk i.pk %}">{% csrf_token %}
+        <button class="btn" type="submit" aria-label="Retirer">Retirer</button>
+      </form>
+      {% endif %}
+    </div>
+    {% empty %}<p class="empty">Aucun produit pour le moment.</p>{% endfor %}
+  </div>
+  {% if is_manager %}<p class="total-line"><strong>Total : {{ total|fcfa:request.pub.currency }}</strong></p>{% endif %}
+</section>
+
+{% if draft %}
+<section class="card">
+  <h2 class="sec">Ajouter un produit</h2>
+  <form method="post" action="{% url 'web:delivery_item_add' delivery.pk %}" class="closing-form">{% csrf_token %}
+    <label>Produit
+      <select name="product_unit" required>
+        {% for u in choices %}<option value="{{ u.pk }}">{{ u.product.name }} ({{ u.unit.name_fr }})</option>{% endfor %}
+      </select>
+    </label>
+    <label>Quantité reçue <input name="quantity" inputmode="decimal" required></label>
+    {% if is_manager %}<label>Prix d'achat par unité <input name="unit_cost" inputmode="decimal"></label>{% endif %}
+    <button class="btn primary" type="submit">Ajouter</button>
+  </form>
+</section>
+
+{% if is_manager %}
+<section class="card">
+  <h2 class="sec">Réceptionner</h2>
+  {% if missing_costs %}<p class="muted">Indiquez le prix d'achat de chaque ligne avant de réceptionner.</p>{% endif %}
+  <form method="post" action="{% url 'web:delivery_receive' delivery.pk %}" class="closing-form">{% csrf_token %}
+    <label>Paiement
+      <select name="pay_method">
+        <option value="">Pas encore indiqué</option>
+        <option value="CASH">Espèces (sort de la caisse)</option>
+        <option value="MTN_MOMO">MTN MoMo</option>
+        <option value="ORANGE_MOMO">Orange Money</option>
+        <option value="CREDIT">À crédit</option>
+      </select>
+    </label>
+    <label>Montant payé (si différent du total) <input name="paid_amount" inputmode="decimal"></label>
+    <button class="btn primary big" type="submit"{% if not items or missing_costs %} disabled{% endif %}>Réceptionner</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <form method="post" action="{% url 'web:delivery_discard' delivery.pk %}" class="closing-form">{% csrf_token %}
+    <label>Raison de l'annulation <input name="reason" required maxlength="300"></label>
+    <button class="btn" type="submit">Annuler la livraison</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
