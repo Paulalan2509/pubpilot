@@ -1,0 +1,83 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Inventaire{% endblock %}
+{% block heading %}Inventaire {{ count.count_date|date:"d/m/Y" }}{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:count_list' %}">← Inventaires</a></p>
+<section class="card">
+  <p><strong>{{ count.notes|default:count.reference }}</strong>
+    {% if count.status == 'APPROVED' %}<span class="chip completed">Validé</span>
+    {% elif waiting_owner %}<span class="chip warn">Attend le propriétaire</span>
+    {% elif count.status == 'CANCELLED' %}<span class="chip voided">Annulé</span>
+    {% else %}<span class="chip warn">En cours</span>{% endif %}</p>
+  <p class="muted">{{ review.counted }} / {{ review.total }} produits comptés
+    · <a href="{% url 'web:count_print' count.pk %}">Feuille de comptage à imprimer</a></p>
+  {% if count.review_notes %}<p class="muted">Note : {{ count.review_notes }}</p>{% endif %}
+  {% if show_expected and review.complete %}
+  <p>Perte constatée : <strong>{{ review.loss|fcfa:request.pub.currency }}</strong>
+    {% if review.big %}<span class="chip voided">Perte importante</span>{% endif %}</p>
+  {% endif %}
+</section>
+
+{% if editable %}
+<form method="post" action="{% url 'web:count_save' count.pk %}">{% csrf_token %}
+<div class="cards">
+  {% for r in review.rows %}
+  <div class="rowcard static count-row">
+    <span class="rc-text"><strong>{{ r.product.name }}</strong>
+      <span class="muted">{{ r.product.stock_unit.name_fr }}{% if show_expected %} · attendu {{ r.item.expected_quantity|qty }}{% endif %}</span></span>
+    <input name="q_{{ r.item.pk }}" inputmode="decimal" value="{% if r.item.counted_quantity != None %}{{ r.item.counted_quantity|qty }}{% endif %}" aria-label="Quantité comptée de {{ r.product.name }}" placeholder="0" size="6">
+    {% if show_expected and r.diff %}
+    <span class="diff {% if r.diff < 0 %}neg{% else %}pos{% endif %}">{{ r.diff|qty }}</span>
+    <select name="r_{{ r.item.pk }}" aria-label="Raison de l'écart pour {{ r.product.name }}">
+      <option value="">Raison…</option>
+      {% for code, label in reasons.items %}<option value="{{ code }}"{% if r.reason == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<div class="tool-btns"><button class="btn primary big" type="submit">Enregistrer les quantités</button></div>
+</form>
+
+{% if review.complete %}
+<section class="card">
+  <form method="post" action="{% url 'web:count_validate' count.pk %}">{% csrf_token %}
+    <button class="btn primary big" type="submit">{% if review.big and not is_owner %}Envoyer au propriétaire{% else %}Valider l'inventaire{% endif %}</button>
+  </form>
+</section>
+{% endif %}
+{% else %}
+<div class="cards">
+  {% for r in review.rows %}
+  <div class="rowcard static">
+    <span class="rc-text"><strong>{{ r.product.name }}</strong>
+      <span class="muted">attendu {{ r.item.expected_quantity|qty }} · compté {{ r.item.counted_quantity|qty }}{% if r.reason_label %} · {{ r.reason_label }}{% endif %}</span></span>
+    {% if r.diff %}<span class="diff {% if r.diff < 0 %}neg{% else %}pos{% endif %}">{{ r.diff|qty }}</span>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% if waiting_owner and is_owner %}
+<section class="card">
+  <form method="post" action="{% url 'web:count_validate' count.pk %}">{% csrf_token %}
+    <button class="btn primary big" type="submit">Valider l'inventaire</button>
+  </form>
+  <form method="post" action="{% url 'web:count_return' count.pk %}" class="closing-form">{% csrf_token %}
+    <label>Raison du renvoi <input name="reason" required maxlength="300"></label>
+    <button class="btn" type="submit">Renvoyer au gérant</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+
+{% if editable or waiting_owner %}
+<section class="card">
+  <form method="post" action="{% url 'web:count_cancel' count.pk %}" class="closing-form">{% csrf_token %}
+    <label>Raison de l'annulation <input name="reason" required maxlength="300"></label>
+    <button class="btn" type="submit">Annuler l'inventaire</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

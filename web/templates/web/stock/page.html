@@ -21,7 +21,7 @@
 
 <div class="cards">
   {% for r in rows %}
-  <a class="rowcard" href="{% url 'web:product_detail' r.product.pk %}">
+  <a class="rowcard" href="{% url 'web:stock_product' r.product.pk %}">
     {% if r.product.image %}<img class="photo" src="{{ r.product.image.url }}" alt="" loading="lazy">
     {% else %}<span class="photo t{{ r.product.category.name|badge_tone }}">{{ r.product.name|initials }}</span>{% endif %}
     <span class="rc-text"><strong>{{ r.product.name }}

@@ -64,3 +64,8 @@ body {
 
 .closing-block { margin: 10px 0 0; padding-top: 6px; border-top: 1px dashed #000; }
 .closing-block dd { text-align: right; }
+
+/* Count sheet */
+.sheet-table{width:100%;border-collapse:collapse;margin:10px 0}
+.sheet-table th,.sheet-table td{border:1px solid #999;padding:6px 8px;text-align:left}
+.sheet-table td.box{width:28%;height:30px}

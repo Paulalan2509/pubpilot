@@ -563,3 +563,10 @@ details.more > summary { cursor: pointer; color: var(--muted); font-weight: 600;
 .inline-form input{width:96px}
 .total-line{text-align:right;margin:10px 4px}
 .chip.completed{background:#e3f2e6;color:#1d6b34}
+
+/* Stage 19: counts, incidents, losses */
+.count-row{flex-wrap:wrap}
+.count-row input{width:84px;text-align:right}
+.diff{font-weight:800;min-width:48px;text-align:right}
+.diff.neg{color:var(--bad)}
+.diff.pos{color:var(--ok)}

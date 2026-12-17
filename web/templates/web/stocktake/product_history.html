@@ -1,0 +1,29 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}{{ product.name }}{% endblock %}
+{% block heading %}{{ product.name }}{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:stock_page' %}">← Stock</a></p>
+<section class="card">
+  <p>En stock : <strong>{{ balance.quantity|qty|default:"0" }} {{ product.stock_unit.name_fr }}</strong></p>
+  <form method="post" action="{% url 'web:stock_adjust' product.pk %}" class="closing-form">{% csrf_token %}
+    <label>Correction (+ ou −) <input name="delta" inputmode="decimal" required placeholder="-2 ou +5"></label>
+    <label>Raison <input name="reason" required maxlength="255"></label>
+    <button class="btn primary" type="submit">Corriger le stock</button>
+  </form>
+</section>
+<section>
+  <h2 class="sec">Mouvements</h2>
+  <div class="cards">
+    {% for m in movements %}
+    <div class="rowcard static">
+      <span class="rc-text"><strong>{{ m.get_movement_type_display }}</strong>
+        <span class="muted">{{ m.created_at|date:"d/m/Y H:i" }}{% if m.created_by %} · {{ m.created_by.get_username }}{% endif %}{% if m.notes %} · {{ m.notes|truncatechars:60 }}{% endif %}</span></span>
+      <span class="diff {% if m.quantity_delta < 0 %}neg{% else %}pos{% endif %}">{{ m.quantity_delta|qty }}</span>
+    </div>
+    {% empty %}<p class="empty">Aucun mouvement.</p>{% endfor %}
+  </div>
+</section>
+{% endblock %}

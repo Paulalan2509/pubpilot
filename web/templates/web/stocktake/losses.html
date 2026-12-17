@@ -1,0 +1,28 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Pertes{% endblock %}
+{% block heading %}Pertes de {{ report.start|date:"F Y" }}{% endblock %}
+{% block content %}
+<div class="tool-btns">
+  <a class="btn" href="?mois={{ prev }}">← Mois précédent</a>
+  {% if next %}<a class="btn" href="?mois={{ next }}">Mois suivant →</a>{% endif %}
+</div>
+<section class="kpis">
+  <div class="kpi"><div><p class="kpi-label">Pertes</p><p class="kpi-value">{{ report.totals.loss|fcfa:request.pub.currency }}</p><p class="kpi-note">casse, vol, périmé, écarts</p></div></div>
+  <div class="kpi"><div><p class="kpi-label">Offert et personnel</p><p class="kpi-value">{{ report.totals.given|fcfa:request.pub.currency }}</p><p class="kpi-note">consommations non vendues</p></div></div>
+</section>
+<section>
+  <h2 class="sec">Par type</h2>
+  <div class="cards">
+    {% for t in report.by_type %}<div class="rowcard static"><span class="rc-text"><strong>{{ t.label }}</strong><span class="muted">{{ t.count }} mouvement{{ t.count|pluralize }}</span></span><strong>{{ t.value|fcfa:request.pub.currency }}</strong></div>
+    {% empty %}<p class="empty">Aucune perte ce mois-ci.</p>{% endfor %}
+  </div>
+</section>
+<section>
+  <h2 class="sec">Par produit</h2>
+  <div class="cards">
+    {% for p in report.by_product %}<a class="rowcard" href="{% url 'web:stock_product' p.product.pk %}"><span class="rc-text"><strong>{{ p.product.name }}</strong><span class="muted">{{ p.quantity|qty }} {{ p.product.stock_unit.name_fr }}</span></span><strong>{{ p.value|fcfa:request.pub.currency }}</strong></a>
+    {% empty %}<p class="empty">Rien à signaler.</p>{% endfor %}
+  </div>
+</section>
+{% endblock %}

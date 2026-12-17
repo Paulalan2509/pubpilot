@@ -1,0 +1,50 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Inventaire{% endblock %}
+{% block heading %}Inventaire{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<section class="card">
+  <h2 class="sec">Nouvel inventaire</h2>
+  <form method="post" action="{% url 'web:count_start' %}" class="closing-form">{% csrf_token %}
+    <label>Quoi compter ?
+      <select name="category">
+        <option value="">Tout le stock</option>
+        {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn primary big" type="submit">Commencer le comptage</button>
+  </form>
+  <p class="muted">Vous comptez ce qu'il y a vraiment sur les étagères. Les quantités du système restent cachées jusqu'à la fin.</p>
+</section>
+
+<section>
+  <h2 class="sec">Inventaires</h2>
+  <div class="cards">
+    {% for c in counts %}
+    <a class="rowcard" href="{% url 'web:count_detail' c.pk %}">
+      <span class="rc-text"><strong>{{ c.count_date|date:"d/m/Y" }} · {{ c.notes|default:c.reference }}
+        {% if c.status == 'APPROVED' %}<span class="chip completed">Validé</span>
+        {% elif c.status == 'SUBMITTED' %}<span class="chip warn">Attend le propriétaire</span>
+        {% elif c.status == 'CANCELLED' %}<span class="chip voided">Annulé</span>
+        {% else %}<span class="chip warn">En cours</span>{% endif %}</strong>
+        <span class="muted">{{ c.reference }}</span></span>
+      {% icon 'down' 18 %}
+    </a>
+    {% empty %}<p class="empty">Aucun inventaire pour le moment.</p>{% endfor %}
+  </div>
+</section>
+
+{% if is_owner %}
+<section class="card">
+  <h2 class="sec">Seuils d'alerte</h2>
+  <p class="muted">Un inventaire est envoyé au propriétaire quand la perte totale dépasse ce montant, ou qu'un produit manque de plus que ce pourcentage.</p>
+  <form method="post" action="{% url 'web:count_thresholds' %}" class="closing-form">{% csrf_token %}
+    <label>Perte totale (FCFA) <input name="total" inputmode="decimal" value="{{ thresholds.0|floatformat:0 }}"></label>
+    <label>Écart par produit (%) <input name="percent" inputmode="decimal" value="{{ thresholds.1|floatformat:0 }}"></label>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

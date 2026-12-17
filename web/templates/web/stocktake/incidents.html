@@ -1,0 +1,48 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Casse et pertes{% endblock %}
+{% block heading %}Casse et pertes{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<section class="card">
+  <h2 class="sec">Signaler un incident</h2>
+  <form method="post" action="{% url 'web:incident_add' %}" class="closing-form">{% csrf_token %}
+    <label>Produit
+      <select name="product" required>
+        {% for p in products %}<option value="{{ p.pk }}">{{ p.name }} ({{ p.stock_unit.name_fr }})</option>{% endfor %}
+      </select>
+    </label>
+    <label>Que s'est-il passé ?
+      <select name="incident_type">{% for value, label in types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+    </label>
+    <label>Quantité <input name="quantity" inputmode="decimal" required></label>
+    <label>Description <input name="description" required maxlength="500" placeholder="Ex. tombé du plateau"></label>
+    <button class="btn primary big" type="submit">Envoyer</button>
+  </form>
+  {% if not is_manager %}<p class="muted">Un gérant confirme ensuite, et le stock est mis à jour.</p>{% endif %}
+</section>
+
+<div class="tool-btns">
+  {% if is_manager %}<a class="btn{% if show == 'attente' %} primary{% endif %}" href="?statut=attente">À traiter</a>{% endif %}
+  <a class="btn{% if show == 'tous' %} primary{% endif %}" href="?statut=tous">{% if is_manager %}Tous{% else %}Mes signalements{% endif %}</a>
+</div>
+<div class="cards">
+  {% for i in incidents %}
+  <div class="rowcard static">
+    <span class="rc-text"><strong>{{ i.product.name }} · {{ i.quantity|qty }} · {{ i.get_incident_type_display }}
+      {% if i.status == 'APPLIED' %}<span class="chip completed">Enregistré</span>
+      {% elif i.status == 'OPEN' %}<span class="chip warn">En attente</span>
+      {% else %}<span class="chip voided">Rejeté</span>{% endif %}</strong>
+      <span class="muted">{{ i.description }} · {{ i.reported_by.get_username }} · {{ i.reported_at|date:"d/m H:i" }}{% if i.resolution_notes %} · {{ i.resolution_notes }}{% endif %}</span></span>
+    {% if is_manager and i.status == 'OPEN' %}
+    <form method="post" action="{% url 'web:incident_review' i.pk %}" class="inline-form">{% csrf_token %}
+      <input name="note" placeholder="Note (si rejet)" size="12" aria-label="Note">
+      <button class="btn primary" name="decision" value="accept" type="submit">Accepter</button>
+      <button class="btn" name="decision" value="reject" type="submit">Rejeter</button>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}<p class="empty">Aucun incident.</p>{% endfor %}
+</div>
+{% endblock %}

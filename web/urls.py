@@ -5,6 +5,7 @@ from . import catalog_views as pv
 from . import closing_views as clv
 from . import money_views as mv
 from . import stock_views as sv
+from . import stocktake_views as tv
 from . import views
 
 app_name = 'web'
@@ -138,6 +139,30 @@ urlpatterns = [
          name='delivery_receive'),
     path('livraisons/<uuid:delivery_id>/annuler/', sv.delivery_discard,
          name='delivery_discard'),
+
+    # Counts, incidents, adjustments, losses
+    path('inventaire/', tv.count_list, name='count_list'),
+    path('inventaire/ouvrir/', tv.count_start, name='count_start'),
+    path('inventaire/seuils/', tv.count_thresholds, name='count_thresholds'),
+    path('inventaire/<uuid:count_id>/', tv.count_detail, name='count_detail'),
+    path('inventaire/<uuid:count_id>/enregistrer/', tv.count_save,
+         name='count_save'),
+    path('inventaire/<uuid:count_id>/valider/', tv.count_validate,
+         name='count_validate'),
+    path('inventaire/<uuid:count_id>/renvoyer/', tv.count_return,
+         name='count_return'),
+    path('inventaire/<uuid:count_id>/annuler/', tv.count_cancel,
+         name='count_cancel'),
+    path('inventaire/<uuid:count_id>/feuille/', tv.count_print,
+         name='count_print'),
+    path('incidents/', tv.incident_list, name='incident_list'),
+    path('incidents/signaler/', tv.incident_add, name='incident_add'),
+    path('incidents/<uuid:incident_id>/traiter/', tv.incident_review,
+         name='incident_review'),
+    path('stock/<uuid:product_id>/', tv.stock_product, name='stock_product'),
+    path('stock/<uuid:product_id>/ajuster/', tv.stock_adjust,
+         name='stock_adjust'),
+    path('pertes/', tv.loss_report, name='loss_report'),
 
     # Daily closing
     path('cloture/', clv.closing_page, name='closing'),

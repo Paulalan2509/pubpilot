@@ -264,6 +264,11 @@ class StockMovement(models.Model):
         STOCK_ADJUSTMENT = 'STOCK_ADJUSTMENT', 'Ajustement stock'
         OPENING_STOCK = 'OPENING_STOCK', 'Stock initial'
         RETURN_TO_SUPPLIER = 'RETURN_TO_SUPPLIER', 'Retour fournisseur'
+        SPILLAGE = 'SPILLAGE', 'Renversé'
+        EXPIRED = 'EXPIRED', 'Périmé'
+        STAFF = 'STAFF', 'Consommation du personnel'
+        THEFT = 'THEFT', 'Vol suspecté'
+        OTHER_LOSS = 'OTHER_LOSS', 'Autre perte'
 
     id = models.UUIDField(
         primary_key=True,
@@ -371,6 +376,11 @@ class StockMovement(models.Model):
                             'WASTAGE',
                             'COMPLIMENTARY',
                             'RETURN_TO_SUPPLIER',
+                            'SPILLAGE',
+                            'EXPIRED',
+                            'STAFF',
+                            'THEFT',
+                            'OTHER_LOSS',
                         ],
                         quantity_delta__lt=0
                     )
@@ -510,6 +520,7 @@ class StockCount(models.Model):
         SUBMITTED = 'SUBMITTED', 'Soumis'
         APPROVED = 'APPROVED', 'Approuvé'
         RETURNED = 'RETURNED', 'À corriger'
+        CANCELLED = 'CANCELLED', 'Annulé'
 
     id = models.UUIDField(
         primary_key=True,
@@ -954,8 +965,14 @@ class StockIncident(models.Model):
         WASTAGE = 'WASTAGE', 'Perte / Gaspillage'
         COMPLIMENTARY = 'COMPLIMENTARY', 'Consommation offerte'
         RETURN_TO_SUPPLIER = 'RETURN_TO_SUPPLIER', 'Retour fournisseur'
+        SPILLAGE = 'SPILLAGE', 'Renversé'
+        EXPIRED = 'EXPIRED', 'Périmé'
+        STAFF = 'STAFF', 'Consommation du personnel'
+        THEFT = 'THEFT', 'Vol suspecté'
+        OTHER = 'OTHER', 'Autre'
 
     class Status(models.TextChoices):
+        APPLIED = 'APPLIED', 'Enregistré'
         OPEN = 'OPEN', 'En attente de traitement'
         CONVERTED = 'CONVERTED', 'Demande créée'
         DISMISSED = 'DISMISSED', 'Rejeté'

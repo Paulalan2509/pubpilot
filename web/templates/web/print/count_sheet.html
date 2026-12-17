@@ -1,0 +1,17 @@
+{% extends 'web/print/base.html' %}
+{% load ui %}
+{% block title %}Feuille de comptage{% endblock %}
+{% block doc %}
+<article class="doc">
+  <h1>{{ pub.name }}</h1>
+  <p class="kind">FEUILLE DE COMPTAGE</p>
+  <p class="addr">{{ count.reference }} · {{ count.notes }}</p>
+  <table class="sheet-table">
+    <thead><tr><th>Produit</th><th>Unité</th><th>Compté</th></tr></thead>
+    <tbody>
+      {% for r in rows %}<tr><td>{{ r.product.name }}</td><td>{{ r.product.stock_unit.name_fr }}</td><td class="box">&nbsp;</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="foot">Compté par : ______________________</p>
+</article>
+{% endblock %}

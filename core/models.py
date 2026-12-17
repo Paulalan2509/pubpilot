@@ -99,6 +99,15 @@ class PubSetting(models.Model):
         default=1000,
     )
 
+    # A stock count is sent to the owner when the total loss exceeds this
+    # amount, or one product is off by more than the percentage below.
+    stock_loss_alert_total = models.DecimalField(
+        max_digits=14, decimal_places=2, default=20000,
+    )
+    stock_loss_alert_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=10,
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True
     )
