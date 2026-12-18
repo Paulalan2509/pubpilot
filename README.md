@@ -1,10 +1,13 @@
 # PubPilot --- Pub Management System
 
 > **Project status:** Active development\
-> **Current checkpoint:** Stages 8 to 14 complete (services) and Stage 15
-> screens under way: sign-in, pub switcher, sales, dashboard,
-> notifications inbox, owner settings and setup (15a to 15f). Screens for
-> customers and credit are next\
+> **Current checkpoint:** Stages 8 to 14 complete (services). Stage 15
+> screens and the later screen stages are built and tested: sales and
+> cashier (15a to 15f), expenses and cash movements (16), daily closing
+> (17), catalogue (18a), suppliers, deliveries and stock page (18b),
+> stock counts, incidents, corrections and losses (19). 731 tests pass.
+> Next: offline queue for the sales screen, then security, backups and
+> deployment\
 > **Business:** Cave Des Honorables · Cameroon\
 > **Language:** French · **Currency:** XAF (FCFA) · **Timezone:**
 > Africa/Douala
@@ -163,6 +166,9 @@ control. Keep secrets in environment variables, normally loaded from
 -   `inventory`
 -   `customers`
 -   `sales`
+-   `finance` (expenses, cash movements, daily closing)
+-   `dashboard` (role-scoped figures, services only)
+-   `web` (all the screens)
 
 Django's built-in applications are also installed.
 
@@ -556,10 +562,10 @@ change goes through the services.
 -   [x] Customers and credit: registration, owner approval and limits,
     credit sales, overdue blocking, repayments, write-offs and
     statements (Stage 11).
--   [x] 332 automated tests passing on PostgreSQL, including database
+-   [x] 731 automated tests passing (full suite, Stage 19) on PostgreSQL, including database
     constraint tests and deliberate-bug checks on the permission,
     money and credit rules.
--   [x] Repository on GitHub (private).
+-   [x] Repository on GitHub (public: never commit `.env`, keys or real data).
 
 ### Current stage: Stage 15 --- screens and workflows
 
@@ -639,9 +645,10 @@ Astuce tablette : dans la boîte d'impression, choisir l'imprimante de tickets ;
 - L'impression passe par la boîte de dialogue du navigateur (pas d'impression silencieuse ESC/POS).
 - Le bon et la facture provisoire ne sont pas des documents fiscaux (pas de NIU/TVA).
 
-**Screens still to build, in the agreed order:** customers and credit,
-expenses and cash movements, daily closing, catalogue and deliveries,
-stock counts and incidents. Then Stage 16 (offline).
+**Screens built after 15f:** expenses and cash movements, daily closing,
+catalogue, deliveries and stock, stock counts and incidents (see the
+stage notes below). Still to do: the offline queue for the sales screen,
+then security, backups and deployment.
 
 
 # Stage 16 — Dépenses et mouvements d'argent
@@ -680,6 +687,71 @@ Les règles (seuil, approbation, annulation, soldes) existaient depuis l'étape 
 - Pas de photo de reçu (attend le stockage des fichiers) ; seule la référence est saisie.
 - Les catégories ne peuvent pas encore être désactivées depuis l'écran (le service existe).
 - La clôture de caisse journalière (déjà codée côté services) n'a pas encore d'écran : c'est l'étape suivante.
+
+
+# Stage 17 — Clôture de caisse
+
+Écran de clôture journalière (« Clôture de caisse »), menu Caisse, gérant et propriétaire seulement.
+
+## Règles
+- **Comptage à l'aveugle** : le montant attendu reste caché tant que les montants comptés (espèces, MTN, Orange) ne sont pas saisis.
+- Tout écart exige un motif. **Tolérance** : 1 000 FCFA par défaut, modifiable par le propriétaire (`PubSetting.closing_tolerance`).
+- Une note ouverte bloque la clôture (liens vers les notes). Dépenses et mouvements en attente : simple avertissement.
+- Le propriétaire est notifié à chaque clôture (alerte si écart au-delà de la tolérance), peut relire les clôtures signalées et **rouvrir la dernière clôture**.
+- La feuille de clôture s'imprime en 80 mm ou A4 et se partage par WhatsApp. Le fond de caisse passe par le mouvement « Fond de caisse ».
+
+## Changements techniques
+- `finance/closing_services.py`, `finance/closing_print.py`, `web/closing_views.py`, gabarits `web/closing/*` et `web/print/closing.html`.
+- Migration `core/0006_pubsetting_closing_tolerance`.
+
+# Stage 18a — Catalogue
+
+Menu Catalogue > Produits, **propriétaire et gérant seulement** (les autres rôles voient le catalogue sur l'écran de vente).
+
+## Règles
+- Produits **jamais supprimés**, seulement désactivés (motif obligatoire ; refusé si le produit est sur une note ouverte) ou réactivés.
+- Plusieurs unités par produit avec un facteur de conversion (1 caisse = 24 bouteilles) ; le facteur ne se modifie plus après création.
+- **Changement de prix** : motif obligatoire, historique complet (qui, quand, pourquoi). Les notes ouvertes gardent le prix vendu. Le propriétaire est notifié si un gérant change un prix de plus de 20 %.
+- Photo facultative (appareil photo ou galerie), contrôlée comme vraie image, 8 Mo au plus, réduite à 640 px.
+- Catégories : ajouter, renommer, activer/désactiver (refusé s'il reste des produits actifs).
+- Seuil de réapprovisionnement par produit (alerte de stock bas existante).
+
+## Changements techniques
+- `catalog/services.py`, `web/catalog_views.py`, gabarits `web/catalog/*`. Pas de migration.
+- **À la main** dans `config/settings.py` : `MEDIA_URL = 'media/'` et `MEDIA_ROOT = BASE_DIR / 'media'` ; dans `config/urls.py` : `static(settings.MEDIA_URL, ...)` quand `DEBUG`. `media/` est dans `.gitignore`. Le service des photos en production reste à décider.
+
+# Stage 18b — Fournisseurs, livraisons et page Stock
+
+## Règles
+- **Fournisseurs** : ajout, modification, désactivation (refusée s'il y a un brouillon), historique des livraisons. Pas de suivi des dettes fournisseurs.
+- **Livraisons** : brouillon (propriétaire, gérant ou caissière) → prix d'achat (gérant/propriétaire) → « Réceptionner » (gérant/propriétaire). Une livraison reçue ne se modifie jamais (corrections par ajustement de stock) ; un brouillon se modifie ou s'annule avec un motif. La caissière ne voit que ses brouillons et jamais les coûts.
+- **Paiement facultatif** à la réception : espèces, MTN, Orange créent une dépense « Approvisionnement » (les espèces diminuent la caisse) ; « À crédit » est seulement noté.
+- Le prix d'achat met à jour le coût moyen pondéré.
+- **Page Stock** (gérant/propriétaire) : quantité, valeur, coût moyen, alertes stock bas et rupture. Un produit à zéro peut encore se vendre.
+
+## Changements techniques
+- `inventory/purchasing.py`, `web/stock_views.py`, gabarits `web/stock/*`. Pas de migration.
+
+# Stage 19 — Inventaire, incidents, corrections et pertes
+
+## Règles
+- **Inventaire** (gérant/propriétaire) : tout le stock ou une catégorie, comptage à l'aveugle, motif obligatoire pour chaque écart, feuille de comptage A4. Un seul inventaire ouvert à la fois ; annulation avec motif.
+- Une **perte importante** (total au-dessus de 20 000 FCFA ou un produit manquant de plus de 10 %, seuils modifiables par le propriétaire) est envoyée au propriétaire, qui valide ou renvoie. Sinon le gérant valide.
+- L'inventaire s'applique comme une **différence** par rapport au stock au moment de la validation : les ventes faites pendant le comptage sont conservées.
+- **Casse et pertes** (tous les rôles) : casse, renversé, périmé, offert, personnel, vol suspecté, autre. Le signalement d'une serveuse ou d'une caissière attend un gérant ; celui d'un gérant ou du propriétaire s'applique tout de suite. Vol suspecté : le propriétaire est notifié.
+- **Correction manuelle** (+/−, motif obligatoire) depuis la fiche d'un produit sur la page Stock, avec l'historique des mouvements.
+- **Pertes** (gérant/propriétaire) : total mensuel des pertes et des consommations offertes ou du personnel, par type et par produit.
+
+## Changements techniques
+- `inventory/stocktake.py`, `web/stocktake_views.py`, gabarits `web/stocktake/*` et `web/print/count_sheet.html`.
+- Migrations `core/0007` (deux seuils) et `inventory/0012` (nouveaux types de perte, statut « Annulé » d'un inventaire).
+- Les anciens services d'ajustement par approbation (`inventory/services.py`) existent toujours mais ne sont pas utilisés par les écrans.
+
+## Limites connues (étapes 17 à 19)
+- Pas de photo sur les incidents ni sur les reçus ; pas de suivi des dettes fournisseurs.
+- `allow_negative_stock` n'est pas appliqué.
+- Messages d'erreur de certains services encore en anglais (les écrans traduisent les leurs).
+- Pas d'inscription publique ; l'impression passe par la boîte de dialogue du navigateur.
 
 
 **Settings edits made by hand (not in the zips):** `config/settings.py`
@@ -791,7 +863,7 @@ created by the operator); `allow_negative_stock` is not yet honoured.
 
 ### Migration checkpoint
 
-Applied through `inventory 0011`, `core 0004`, `catalog 0002`, `customers 0001`,
+Applied through `inventory 0012`, `core 0007`, `catalog 0002`, `customers 0001`,
 `finance 0003` and `sales 0003`. Verify the actual
 state with `python manage.py showmigrations` before generating or
 applying further migrations.
@@ -1376,21 +1448,20 @@ updated.
 
 ## 14. Immediate next actions
 
-1.  Agree the rules for the customers and credit screens (who registers
-    customers, how credit is requested and approved on a tablet, how
-    repayments and statements are shown), then build them.
-2.  Continue with expenses and cash movements, daily closing, catalogue
-    and deliveries, stock counts and incidents.
-3.  Enter the real products, prices and opening stock through
-    Réglages (section 12 lists what is still to collect).
-4.  Keep committing after each tested step; run the full test suite
-    (about five minutes) and `makemigrations --check` first.
+1.  Enter the real products, prices, suppliers and opening stock, then
+    run a first real count (section 12 lists what is still to collect).
+2.  Decide how product photos are served in production (for example
+    WhiteNoise or object storage).
+3.  Offline queue for the sales screen only, relying on idempotency keys.
+4.  Security review, backups and production deployment.
+5.  Keep committing after each tested step; run the full test suite
+    (about an hour on a laptop) and `makemigrations --check` first.
 
 **Screens only call the existing services and never contain business rules.**
 
 ------------------------------------------------------------------------
 
-*Last updated: 2026-12-10 (Stage 15f). This document reflects the latest project
+*Last updated: 2026-12-18 (Stage 19). This document reflects the latest project
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
