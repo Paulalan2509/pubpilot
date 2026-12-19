@@ -198,18 +198,40 @@ def static_v(path):
     return url
 
 
+@register.filter
+def brand_custom(pub):
+    """True when the pub changed its colours away from the defaults."""
+    from core.setup_services import (
+        DEFAULT_ACCENT, DEFAULT_DARK, safe_hex,
+    )
+    accent = safe_hex(getattr(pub, 'brand_accent', None), DEFAULT_ACCENT)
+    dark = safe_hex(getattr(pub, 'brand_dark', None), DEFAULT_DARK)
+    return (accent.lower(), dark.lower()) != (
+        DEFAULT_ACCENT.lower(), DEFAULT_DARK.lower())
+
+
 @register.simple_tag
 def brand_style(pub):
-    """The pub's two colours as CSS variables (re-checked at render)."""
+    """The pub's two colours as CSS variables (re-checked at render).
+
+    Always set on :root (the plain look). A pub that picked its own colours
+    also gets them on the themed page, which would otherwise use the
+    theme's own accent and menu colour.
+    """
     from core.setup_services import (
         DEFAULT_ACCENT, DEFAULT_DARK, ink_for, safe_hex,
     )
     accent = safe_hex(getattr(pub, 'brand_accent', None), DEFAULT_ACCENT)
     dark = safe_hex(getattr(pub, 'brand_dark', None), DEFAULT_DARK)
-    return format_html(
-        '<style>:root{{--gold:{};--gold-ink:{};--wine:{};}}</style>',
-        accent, ink_for(accent), dark,
-    )
+    ink = ink_for(accent)
+    css = ':root{{--gold:{};--gold-ink:{};--wine:{};}}'
+    args = [accent, ink, dark]
+    if brand_custom(pub):
+        css += ('html.brand-custom[data-theme]{{--gold:{};--gold-ink:{};'
+                '--wine:{};--wine-ink:#f3f3f3;--wine-mute:#c9c9c9;--side-bg:{};'
+                '--side-ink:#f3f3f3;--side-mute:#c9c9c9;}}')
+        args += [accent, ink, dark, dark]
+    return format_html('<style>' + css + '</style>', *args)
 
 
 @register.filter

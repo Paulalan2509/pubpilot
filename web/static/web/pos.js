@@ -101,3 +101,29 @@
     p.style.setProperty('--wine', form.elements.brand_dark.value);
   }
 })();
+
+
+// Light / dark / auto, remembered on this device only.
+(function () {
+  var root = document.documentElement;
+  function current() {
+    try { var m = localStorage.getItem('pp-mode'); return m === 'light' || m === 'dark' ? m : 'auto'; }
+    catch (e) { return 'auto'; }
+  }
+  function paint() {
+    var m = current();
+    document.querySelectorAll('[data-mode-set]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-mode-set') === m ? 'true' : 'false');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-mode-set]');
+    if (!b) return;
+    var m = b.getAttribute('data-mode-set');
+    try { if (m === 'auto') localStorage.removeItem('pp-mode'); else localStorage.setItem('pp-mode', m); } catch (err) {}
+    if (m === 'auto') delete root.dataset.mode; else root.dataset.mode = m;
+    paint();
+  });
+  document.addEventListener('DOMContentLoaded', paint);
+  document.body && document.body.addEventListener('htmx:afterSwap', paint);
+})();

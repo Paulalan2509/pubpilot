@@ -21,6 +21,7 @@ from catalog.models import ProductUnit
 from catalog.models import Product, Unit
 from core import notifications as inbox
 from core import setup_services as setup
+from core.models import Pub
 from dashboard.services import (
     daily_sales_series,
     dashboard_summary,
@@ -718,6 +719,7 @@ def _settings_page(request, errors=None, form=None, section='', status=200):
         'categories': pub.categories.filter(is_active=True),
         'units': Unit.objects.order_by('name_fr'),
         'presets': PRESETS,
+        'themes': [(v, l) for v, l in Pub.Theme.choices],
         'progress': setup.setup_progress(pub),
         'errors': errors or request.session.pop('flash_errors', []),
         'notices': request.session.pop('flash_ok', []),
@@ -756,6 +758,15 @@ def settings_profile(request):
         brand_accent=p.get('brand_accent', ''),
         brand_dark=p.get('brand_dark', ''),
     ), 'Réglages enregistrés.')
+
+
+@_owner_only
+@require_POST
+def settings_theme(request):
+    return _settings_post(request, 'apparence', lambda: setup.set_theme(
+        pub_id=request.pub.pk, user=request.user,
+        theme=request.POST.get('theme', ''),
+    ), 'Apparence enregistrée.')
 
 
 @_owner_only

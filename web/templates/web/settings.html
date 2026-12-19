@@ -9,6 +9,29 @@
 <div class="split">
 <div class="col">
 
+  <section class="card" id="apparence">
+    <div class="card-head"><h2>Apparence</h2></div>
+    <form method="post" action="{% url 'web:settings_theme' %}">{% csrf_token %}
+      <p class="muted">Le thème est le même pour toute l'équipe.</p>
+      <div class="theme-pick">
+        <label class="theme-opt"><input type="radio" name="theme" value="hybride" {% if pub.theme == 'hybride' %}checked{% endif %}>
+          <span class="theme-swatch" aria-hidden="true"><i style="background:#221A14"></i><i style="background:#E0993A"></i><i style="background:#F0E4D2"></i><i style="background:#ECEAE6"></i></span>
+          <strong>Hybride</strong><span class="muted">Chaud et élégant : ambre, ton de bois, titres en serif.</span></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="marche" {% if pub.theme == 'marche' %}checked{% endif %}>
+          <span class="theme-swatch" aria-hidden="true"><i style="background:#FFFFFF"></i><i style="background:#0F6B4F"></i><i style="background:#E4EDE7"></i><i style="background:#F2F6F3"></i></span>
+          <strong>Le Marché</strong><span class="muted">Clair et net : vert profond, beaucoup d'air.</span></label>
+      </div>
+      <button class="btn primary" type="submit" style="margin-top:12px">Enregistrer le thème</button>
+    </form>
+    <h3 style="margin:18px 0 6px;font-size:1rem">Clair ou sombre</h3>
+    <p class="muted">Ce choix est propre à cet appareil.</p>
+    <div class="mode-pick" role="group" aria-label="Mode d'affichage">
+      <button type="button" data-mode-set="auto" aria-pressed="false">Automatique</button>
+      <button type="button" data-mode-set="light" aria-pressed="false">Clair</button>
+      <button type="button" data-mode-set="dark" aria-pressed="false">Sombre</button>
+    </div>
+  </section>
+
   <section class="card" id="profil">
     <div class="card-head"><h2>Mon pub</h2></div>
     <form method="post" action="{% url 'web:settings_profile' %}" class="brand-form" data-brand-form>{% csrf_token %}

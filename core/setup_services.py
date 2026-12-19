@@ -61,6 +61,24 @@ def safe_hex(value, fallback):
 # ------------------------------------------------------------ profile
 
 @transaction.atomic
+def set_theme(*, pub_id, user, theme):
+    """The owner picks the look of the whole pub."""
+    require_pub_roles(pub_id=pub_id, user=user, allowed_roles=[R.OWNER])
+    if theme not in Pub.Theme.values:
+        raise ValidationError("Ce thème n'existe pas.")
+    pub = Pub.objects.select_for_update().get(pk=pub_id)
+    before = pub.theme
+    if before == theme:
+        return pub
+    pub.theme = theme
+    pub.save(update_fields=['theme'])
+    record_audit_event(
+        pub=pub, actor=user, action='pub.theme_changed', obj=pub,
+        before={'theme': before}, after={'theme': theme})
+    return pub
+
+
+@transaction.atomic
 def update_pub_profile(
     *, pub_id, user, name, address='', phone_number='',
     brand_accent=DEFAULT_ACCENT, brand_dark=DEFAULT_DARK,

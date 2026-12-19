@@ -49,6 +49,8 @@ urlpatterns = [
     path('reglages/', views.settings_page, name='settings'),
     path('reglages/profil/', views.settings_profile,
          name='settings_profile'),
+    path('reglages/apparence/', views.settings_theme,
+         name='settings_theme'),
     path('reglages/produit/', views.settings_product,
          name='settings_product'),
     path('reglages/equipe/', views.settings_member_add,

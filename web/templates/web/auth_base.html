@@ -1,5 +1,5 @@
 {% load static ui %}<!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="hybride">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,9 @@
   <title>{% block title %}PubPilot{% endblock %} · PubPilot</title>
   <link rel="manifest" href="{% url 'web:manifest' %}">
   <link rel="icon" href="{% static 'web/icon-192.png' %}">
+  <script>try{var m=localStorage.getItem('pp-mode');if(m==='light'||m==='dark'){document.documentElement.dataset.mode=m}}catch(e){}</script>
   <link rel="stylesheet" href="{% static_v 'web/app.css' %}">
+  <link rel="stylesheet" href="{% static_v 'web/themes.css' %}">
 </head>
 <body>
 <main class="auth">

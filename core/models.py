@@ -41,6 +41,15 @@ class Pub(models.Model):
     brand_accent = models.CharField(max_length=7, default='#f0b429')
     brand_dark = models.CharField(max_length=7, default='#2a1220')
 
+    class Theme(models.TextChoices):
+        HYBRIDE = 'hybride', 'Hybride'
+        MARCHE = 'marche', 'Le Marché'
+
+    # The overall look (neutrals, fonts, shapes). Light or dark is each
+    # person's own choice on their device, not stored here.
+    theme = models.CharField(
+        max_length=12, choices=Theme.choices, default=Theme.HYBRIDE)
+
     is_active = models.BooleanField(
         default=True
     )
