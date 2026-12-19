@@ -6,7 +6,7 @@
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 {% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
 <p class="back"><a href="{% url 'web:stock_page' %}">← Stock</a></p>
-<section class="card">
+<section class="card" id="corriger">
   <p>En stock : <strong>{{ balance.quantity|qty|default:"0" }} {{ product.stock_unit.name_fr }}</strong></p>
   <form method="post" action="{% url 'web:stock_adjust' product.pk %}" class="closing-form">{% csrf_token %}
     <label>Correction (+ ou −) <input name="delta" inputmode="decimal" required placeholder="-2 ou +5"></label>

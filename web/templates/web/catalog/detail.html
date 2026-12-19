@@ -13,8 +13,14 @@
   <div>
     <p>{% if product.is_active %}<span class="chip completed">Actif</span>{% else %}<span class="chip voided">Désactivé</span>{% endif %}</p>
     <p class="muted">{{ product.category.name }} · unité de stock : {{ product.stock_unit.name_fr }}</p>
-    {% if product.track_inventory %}<p><strong>Stock : {{ balance.quantity|qty|default:"0" }}</strong>
-      {% if balance and balance.average_unit_cost %}<span class="muted"> · coût moyen {{ balance.average_unit_cost|fcfa:request.pub.currency }}</span>{% endif %}</p>{% endif %}
+    {% if product.track_inventory %}<p><strong>Stock : {{ balance.quantity|qty|default:"0" }} {{ product.stock_unit.name_fr }}</strong>
+      {% if balance and balance.average_unit_cost %}<span class="muted"> · coût moyen {{ balance.average_unit_cost|fcfa:request.pub.currency }}</span>{% endif %}</p>
+    <div class="tool-btns">
+      <a class="btn primary" href="{% url 'web:delivery_new' %}">Réceptionner une livraison</a>
+      <a class="btn" href="{% url 'web:stock_product' product.pk %}#corriger">Corriger le stock</a>
+      <a class="btn" href="{% url 'web:stock_product' product.pk %}">Historique</a>
+    </div>
+    <p class="muted">Le stock change par une livraison, un inventaire, un incident ou une correction : chaque changement garde sa trace.</p>{% endif %}
   </div>
 </section>
 
@@ -134,5 +140,19 @@
   <input type="hidden" name="active" value="1">
   <button class="btn primary" type="submit">Réactiver ce produit</button>
 </form>
+{% endif %}
+
+{% if is_owner %}
+<section class="card">
+  <h2 class="sec">Supprimer ce produit</h2>
+  {% if blockers %}
+  <p class="muted">Ce produit a un historique ({% for label, n in blockers %}{{ n }} {{ label }}{% if not forloop.last %}, {% endif %}{% endfor %}). Il ne peut pas être supprimé : désactivez-le pour le retirer des ventes.</p>
+  {% else %}
+  <p class="muted">Ce produit n'a jamais été vendu, livré ni compté. Il peut être supprimé définitivement.</p>
+  <form method="post" action="{% url 'web:product_delete' product.pk %}" onsubmit="return confirm('Supprimer définitivement {{ product.name|escapejs }} ?');">{% csrf_token %}
+    <button class="btn" type="submit">Supprimer définitivement</button>
+  </form>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}

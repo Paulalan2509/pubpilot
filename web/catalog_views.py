@@ -146,8 +146,11 @@ def product_detail(request, product_id):
                .select_related('product_unit__unit', 'changed_by')
                .order_by('-effective_from')[:12])
     used = {u.unit_id for u in units}
+    is_owner = request.membership.role == R.OWNER
     return render(request, 'web/catalog/detail.html', {
         'product': product, 'units': units, 'balance': balance,
+        'is_owner': is_owner,
+        'blockers': cat.product_usage(product) if is_owner else [],
         'history': history,
         'categories': Category.objects.filter(pub=request.pub,
                                               is_active=True),
@@ -306,3 +309,57 @@ def category_active(request, category_id):
         pub_id=request.pub.pk, user=request.user, category_id=category_id,
         active=active),
         'Catégorie réactivée.' if active else 'Catégorie désactivée.')
+
+
+@pub_required
+@require_POST
+def product_delete(request, product_id):
+    """Owner only; refused when the product has any history."""
+    if request.membership.role != R.OWNER:
+        raise Http404
+    product = _product(request, product_id)
+    try:
+        cat.delete_product(pub_id=request.pub.pk, user=request.user,
+                           product_id=product.pk)
+    except (ValidationError, ValueError) as exc:
+        _flash(request, errors=_errors(exc))
+        return _back(request, product)
+    _flash(request, notice=f'« {product.name} » a été supprimé.')
+    return redirect('web:product_list')
+
+
+@pub_required
+def product_cleanup(request):
+    """List of products that can be deleted (owner only)."""
+    if request.membership.role != R.OWNER:
+        raise Http404
+    return render(request, 'web/catalog/cleanup.html', {
+        'products': cat.unused_products(request.pub),
+        'errors': request.session.pop('flash_errors', []),
+        'notices': request.session.pop('flash_ok', []),
+    })
+
+
+@pub_required
+@require_POST
+def product_cleanup_delete(request):
+    if request.membership.role != R.OWNER:
+        raise Http404
+    ids = []
+    for raw in request.POST.getlist('product'):
+        try:
+            ids.append(UUID(raw))
+        except (ValueError, AttributeError):
+            continue
+    if not ids:
+        _flash(request, errors=['Cochez au moins un produit.'])
+        return redirect('web:product_cleanup')
+    done, skipped = cat.delete_products(
+        pub_id=request.pub.pk, user=request.user, product_ids=ids)
+    if done:
+        _flash(request, notice=f'{len(done)} produit'
+               f'{"s" if len(done) > 1 else ""} supprimé'
+               f'{"s" if len(done) > 1 else ""}.')
+    if skipped:
+        _flash(request, errors=[f'{n} : {why}' for n, why in skipped][:6])
+    return redirect('web:product_cleanup')

@@ -1,0 +1,25 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Nettoyer le catalogue{% endblock %}
+{% block heading %}Nettoyer le catalogue{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="back"><a href="{% url 'web:product_list' %}">← Produits</a></p>
+<p class="muted">Voici les produits jamais vendus, livrés ni comptés. Cochez ceux que vous ne vendez pas : ils seront supprimés définitivement (action enregistrée dans le journal). Les produits qui ont un historique restent, vous pouvez seulement les désactiver.</p>
+{% if products %}
+<form method="post" action="{% url 'web:product_cleanup_delete' %}" onsubmit="return confirm('Supprimer définitivement les produits cochés ?');">{% csrf_token %}
+  <div class="cards">
+    {% for p in products %}
+    <label class="rowcard static check-row">
+      <input type="checkbox" name="product" value="{{ p.pk }}">
+      <span class="rc-text"><strong>{{ p.name }}</strong><span class="muted">{{ p.category.name }}{% if not p.is_active %} · désactivé{% endif %}</span></span>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="tool-btns"><button class="btn primary big" type="submit">Supprimer les produits cochés</button></div>
+</form>
+{% else %}
+<p class="empty">Aucun produit à nettoyer : tous ont un historique.</p>
+{% endif %}
+{% endblock %}

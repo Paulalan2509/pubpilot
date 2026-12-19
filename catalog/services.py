@@ -429,3 +429,103 @@ def remove_product_image(*, pub_id, user, product_id):
     record_audit_event(pub=pub, actor=user, action='product.photo_removed',
                        obj=product)
     return product
+
+
+# ------------------------------------------------------------- deleting
+
+# Rows that are deleted together with an unused product.
+_GO_WITH_PRODUCT = ('StockBalance', 'ProductPriceHistory', 'ProductUnit')
+
+
+def product_usage(product):
+    """
+    What stops a product from being deleted: a list of (label, count).
+    Empty list = never sold, delivered, counted or reported. An opening
+    stock entry and the price history do not count: they go with it.
+    """
+    from inventory.models import StockMovement
+    used = []
+    units = list(ProductUnit.objects.filter(product=product)
+                 .values_list('pk', flat=True))
+    for rel in Product._meta.related_objects:
+        model = rel.related_model
+        if model.__name__ in _GO_WITH_PRODUCT:
+            continue
+        qs = model._base_manager.filter(**{rel.field.name: product})
+        if model is StockMovement:
+            qs = qs.exclude(
+                movement_type=StockMovement.MovementType.OPENING_STOCK)
+        if qs.exists():
+            used.append((model._meta.verbose_name_plural, qs.count()))
+    for rel in ProductUnit._meta.related_objects:
+        model = rel.related_model
+        if model.__name__ in _GO_WITH_PRODUCT:
+            continue
+        qs = model._base_manager.filter(**{rel.field.name + '__in': units})
+        if qs.exists():
+            used.append((model._meta.verbose_name_plural, qs.count()))
+    return used
+
+
+def unused_products(pub):
+    """Products that could be deleted now, for the cleanup screen."""
+    products = Product.objects.filter(pub=pub).select_related(
+        'category').order_by('category__name', 'name')
+    return [p for p in products if not product_usage(p)]
+
+
+@transaction.atomic
+def delete_product(*, pub_id, user, product_id):
+    """
+    Owner only. Deletes a product that has no history. Anything that was
+    ever sold, delivered, counted or reported must be deactivated instead.
+    """
+    require_pub_roles(pub_id=pub_id, user=user, allowed_roles=[R.OWNER])
+    pub = Pub.objects.get(pk=pub_id)
+    product = Product.objects.select_for_update().filter(
+        pk=product_id, pub=pub).first()
+    if product is None:
+        raise ValidationError('Produit introuvable.')
+    used = product_usage(product)
+    if used:
+        raise ValidationError(
+            f'« {product.name} » a un historique ({used[0][1]} '
+            f'{used[0][0]}). Désactivez-le plutôt que de le supprimer.')
+    from inventory.models import StockBalance, StockMovement
+    details = {'name': product.name, 'category': product.category.name,
+               'units': product.units.count()}
+    image = product.image.name if product.image else ''
+    record_audit_event(pub=pub, actor=user, action='product.deleted',
+                       obj=product, before=details)
+    StockMovement.objects.filter(pub=pub, product=product).delete()
+    StockBalance.objects.filter(pub=pub, product=product).delete()
+    ProductPriceHistory.objects.filter(
+        product_unit__product=product).delete()
+    ProductUnit.objects.filter(product=product).delete()
+    product.delete()
+    if image:
+        transaction.on_commit(lambda: _remove_file(image))
+    return details
+
+
+def _remove_file(name):
+    from django.core.files.storage import default_storage
+    try:
+        default_storage.delete(name)
+    except Exception:  # a missing file is not a reason to fail
+        pass
+
+
+def delete_products(*, pub_id, user, product_ids):
+    """Delete several; returns (deleted names, [(name, reason)])."""
+    require_pub_roles(pub_id=pub_id, user=user, allowed_roles=[R.OWNER])
+    done, skipped = [], []
+    for pid in product_ids:
+        name = Product.objects.filter(pk=pid, pub_id=pub_id) \
+            .values_list('name', flat=True).first() or 'Produit'
+        try:
+            done.append(delete_product(
+                pub_id=pub_id, user=user, product_id=pid)['name'])
+        except ValidationError as exc:
+            skipped.append((name, ' '.join(exc.messages)))
+    return done, skipped

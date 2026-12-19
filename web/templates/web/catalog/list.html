@@ -9,6 +9,7 @@
 <div class="tool-btns">
   <a class="btn primary" href="{% url 'web:product_new' %}">{% icon 'plus' 18 %}Nouveau produit</a>
   <a class="btn" href="{% url 'web:category_list' %}">Catégories</a>
+  {% if request.membership.role == 'OWNER' %}<a class="btn" href="{% url 'web:product_cleanup' %}">Nettoyer le catalogue</a>{% endif %}
 </div>
 
 <form method="get" class="filters">

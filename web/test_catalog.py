@@ -345,3 +345,59 @@ class CategoryScreenTests(CatalogWebBase):
                     {'active': '0'})
         self.assertContains(self.m.get(self.url('category_list')),
                             'contient encore des produits actifs')
+
+
+class DeleteWebTests(CatalogWebBase):
+
+    def make(self, name='Orphan'):
+        from core import setup_services
+        setup_services.quick_add_product(
+            pub_id=self.pub.pk, user=self.owner, name=name,
+            category_name='Soft', price='500', unit_id=self.bottle.pk,
+            opening_stock='4', cost_price='200')
+        return Product.objects.get(pub=self.pub, name=name)
+
+    def test_owner_deletes_unused_product(self):
+        p = self.make()
+        c = self.o
+        r = c.post(reverse('web:product_delete', args=[p.pk]))
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(Product.objects.filter(pk=p.pk).exists())
+
+    def test_get_is_not_allowed(self):
+        p = self.make()
+        c = self.o
+        r = c.get(reverse('web:product_delete', args=[p.pk]))
+        self.assertEqual(r.status_code, 405)
+        self.assertTrue(Product.objects.filter(pk=p.pk).exists())
+
+    def test_manager_cannot_delete_or_clean(self):
+        p = self.make()
+        c = self.m
+        r = c.post(reverse('web:product_delete', args=[p.pk]))
+        self.assertIn(r.status_code, (403, 404))
+        r = c.get(reverse('web:product_cleanup'))
+        self.assertIn(r.status_code, (403, 404))
+        self.assertTrue(Product.objects.filter(pk=p.pk).exists())
+
+    def test_cleanup_page_lists_unused_only(self):
+        self.make('Zzorphan')
+        c = self.o
+        r = c.get(reverse('web:product_cleanup'))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'Zzorphan')
+
+    def test_bulk_cleanup(self):
+        a, b = self.make('Aaa'), self.make('Bbb')
+        c = self.o
+        r = c.post(reverse('web:product_cleanup_delete'),
+                             {'product': [str(a.pk), str(b.pk)]})
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(Product.objects.filter(pk__in=[a.pk, b.pk]).exists())
+
+    def test_other_pub_product_404(self):
+        p = self.make()
+        c = self.login(self.other_owner, pub=self.other_pub)
+        r = c.post(reverse('web:product_delete', args=[p.pk]))
+        self.assertEqual(r.status_code, 404)
+        self.assertTrue(Product.objects.filter(pk=p.pk).exists())
