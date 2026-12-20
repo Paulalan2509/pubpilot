@@ -58,3 +58,118 @@ html[data-theme] :focus-visible{outline:3px solid var(--gold);outline-offset:2px
 .mode-pick button{min-height:46px;padding:0 18px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
 .mode-pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 html[data-theme=marche] .avatar,html[data-theme=marche] .period.on,html[data-theme=marche] .cat.on{color:var(--wine-ink)}
+
+/* =====================================================================
+   2026 finish: floating menu, glass top bar, soft cards, modern controls
+   ===================================================================== */
+html[data-theme] body{
+  background:
+    radial-gradient(1000px 520px at 90% -8%, color-mix(in srgb,var(--gold) 16%,transparent), transparent 70%),
+    radial-gradient(800px 480px at -5% 105%, color-mix(in srgb,var(--gold) 9%,transparent), transparent 70%),
+    var(--bg);
+  background-attachment:fixed;
+}
+.mode-toggle .ico-sun{display:none}
+html[data-eff=dark] .mode-toggle .ico-sun{display:inline-grid}
+html[data-eff=dark] .mode-toggle .ico-moon{display:none}
+.mode-toggle{transition:transform .25s ease,background .2s}
+.mode-toggle:hover{transform:rotate(18deg)}
+html[data-theme] .round-btn{border:1px solid var(--line);box-shadow:0 6px 16px -10px rgba(0,0,0,.35)}
+html[data-theme] .round-btn:hover{border-color:color-mix(in srgb,var(--gold) 60%,var(--line))}
+
+@media (min-width:820px){
+  html[data-theme] .shell{padding:12px 12px 12px 0;column-gap:4px}
+  html[data-theme] .side{top:12px;height:calc(100vh - 24px);margin-left:12px;border-radius:28px;
+    background:linear-gradient(170deg,var(--side-bg),color-mix(in srgb,var(--side-bg) 88%,var(--gold)));
+    border:1px solid color-mix(in srgb,var(--side-ink) 10%,transparent);
+    box-shadow:0 24px 50px -28px rgba(0,0,0,.55)}
+  html[data-theme=marche] .side{border-right:1px solid color-mix(in srgb,var(--side-ink) 10%,transparent)}
+  html[data-theme] .top{background:transparent;backdrop-filter:none;border-bottom:0;padding-top:10px}
+  html[data-theme] .top-title{font-size:1.75rem;letter-spacing:-.025em}
+}
+/* menu items */
+html[data-theme] .menu a{min-height:48px;gap:14px;padding:0 10px;border-radius:16px;font-weight:600;letter-spacing:.005em;
+  transition:background .18s ease,color .18s ease,transform .18s ease}
+html[data-theme] .menu a:hover{background:color-mix(in srgb,var(--side-ink) 9%,transparent);color:var(--side-ink);transform:translateX(2px)}
+html[data-theme] .menu a:active{transform:translateX(0) scale(.99)}
+html[data-theme] .menu a .ico{box-sizing:content-box;width:20px;height:20px;padding:8px;border-radius:12px;
+  background:color-mix(in srgb,var(--side-ink) 8%,transparent);transition:background .18s ease,color .18s ease}
+html[data-theme] .menu a:hover .ico{background:color-mix(in srgb,var(--gold) 22%,transparent);color:var(--side-ink)}
+html[data-theme] .menu a.on{background:linear-gradient(135deg,var(--gold),color-mix(in srgb,var(--gold) 80%,#fff));color:var(--gold-ink);font-weight:800;transform:none;
+  box-shadow:0 12px 24px -12px color-mix(in srgb,var(--gold) 80%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+html[data-theme] .menu a.on .ico{background:color-mix(in srgb,var(--gold-ink) 14%,transparent);color:var(--gold-ink)}
+html[data-theme] .menu-title{text-transform:none;letter-spacing:.06em;font-size:.72rem;opacity:.75}
+html[data-theme] .logo-mark{border-radius:16px;background:linear-gradient(135deg,var(--gold),color-mix(in srgb,var(--gold) 70%,#fff));box-shadow:0 10px 22px -10px var(--gold)}
+html[data-theme] .logo-text{font-size:1.15rem;line-height:1.1}
+html[data-theme] .promo{border-radius:22px;background:linear-gradient(150deg,color-mix(in srgb,var(--gold) 30%,transparent),color-mix(in srgb,var(--gold) 6%,transparent));border:1px solid color-mix(in srgb,var(--gold) 35%,transparent);color:var(--side-ink)}
+html[data-theme] .promo-sub{color:var(--side-mute)}
+
+/* search */
+html[data-theme] .search{height:50px;padding:0 6px 0 18px;gap:10px;border-radius:99px;background:var(--surface);
+  border:1px solid var(--line);box-shadow:0 8px 22px -16px rgba(0,0,0,.45);transition:border-color .18s,box-shadow .18s}
+html[data-theme] .search svg{color:var(--gold);flex:none}
+html[data-theme] .search input{height:46px;min-height:46px;border:0;background:transparent;box-shadow:none;outline:none;padding:0;color:var(--ink);font-size:.98rem}
+html[data-theme] .search input:focus-visible{outline:none}
+html[data-theme] .search:focus-within{outline:0;border-color:var(--gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 22%,transparent),0 8px 22px -16px rgba(0,0,0,.45)}
+
+/* cards and rows */
+html[data-theme] .card,html[data-theme] .rowcard,html[data-theme] .kpi{border-radius:24px}
+html[data-theme] .card{border:1px solid color-mix(in srgb,var(--line) 70%,transparent);padding:22px}
+html[data-theme] .rowcard{border:1px solid color-mix(in srgb,var(--line) 60%,transparent);transition:transform .18s,box-shadow .18s,border-color .18s}
+html[data-theme] .rowcard:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}
+html[data-theme] .hero{border-radius:28px;background:linear-gradient(135deg,var(--wine),color-mix(in srgb,var(--wine) 70%,var(--gold)));position:relative;overflow:hidden}
+html[data-theme] .hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(circle,color-mix(in srgb,var(--gold) 38%,transparent),transparent 70%);pointer-events:none}
+html[data-theme] .kpi.accent{background:linear-gradient(135deg,var(--wine),color-mix(in srgb,var(--wine) 72%,var(--gold)))}
+html[data-theme] .kpi-value{font-size:1.7rem}
+html[data-theme] input,html[data-theme] textarea,html[data-theme] select{border-radius:14px;border:1.5px solid var(--line);background:var(--soft);transition:border-color .15s,box-shadow .15s}
+html[data-theme] input:focus,html[data-theme] textarea:focus,html[data-theme] select:focus{border-color:var(--gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 22%,transparent);outline:none}
+html[data-theme] .btn.primary,html[data-theme] .btn.gold{background:linear-gradient(135deg,var(--gold),color-mix(in srgb,var(--gold) 82%,#fff));border-color:transparent}
+html[data-theme] .btn{transition:transform .15s,box-shadow .15s,filter .15s}
+html[data-theme] .btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
+html[data-theme] .tabs{border-radius:24px 24px 0 0}
+html[data-theme] .search input:focus,html[data-theme] .search input:focus-visible{border:0;box-shadow:none;background:transparent}
+
+/* ------------------------------------------------------------ sign-in */
+html[data-theme] .auth{background:#14100d;grid-template-rows:auto 1fr}
+html[data-theme] .auth-art{background:
+  radial-gradient(700px 420px at 20% 15%,color-mix(in srgb,var(--gold) 26%,transparent),transparent 70%),
+  radial-gradient(520px 520px at 100% 100%,color-mix(in srgb,var(--gold) 14%,transparent),transparent 70%),
+  #14100d;color:#f4ebdd}
+html[data-theme] .auth-brand{display:flex;align-items:center;gap:12px;font-family:var(--font-head);font-weight:700;font-size:1.25rem}
+html[data-theme] .auth-line{font-family:var(--font-head);font-weight:600}
+html[data-theme] .auth-sub{margin:0;max-width:34ch;color:#c9bba7;font-size:1rem;line-height:1.55}
+html[data-theme] .auth-glass{display:none}
+html[data-theme] .auth-card{background:var(--surface);color:var(--ink)}
+html[data-theme] .auth-card h1{font-family:var(--font-head);font-size:2rem;font-weight:700;letter-spacing:-.02em}
+html[data-theme] .field{position:relative;display:block;margin:0 0 14px}
+html[data-theme] .field>span{display:block;margin:0 0 6px;font-weight:700;font-size:.9rem}
+html[data-theme] .field .ico-in{position:absolute;left:14px;bottom:15px;color:var(--muted);pointer-events:none}
+html[data-theme] .field input{padding-left:46px;min-height:54px;font-size:1rem}
+html[data-theme] .reveal{position:absolute;right:6px;bottom:6px;width:42px;height:42px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;color:var(--muted);cursor:pointer}
+html[data-theme] .reveal:hover{background:var(--soft);color:var(--ink)}
+html[data-theme] .auth-tools{position:absolute;top:14px;right:14px}
+html[data-theme] .auth-card .btn.primary{min-height:58px;font-size:1.05rem;border-radius:16px;margin-top:6px}
+html[data-theme] .auth-fine{margin:22px 0 0;text-align:center;color:var(--muted);font-size:.84rem}
+@media (min-width:820px){
+  html[data-theme] .auth{grid-template-columns:1.15fr 1fr;background:var(--surface)}
+  html[data-theme] .auth-art{padding:72px 72px 56px;justify-content:space-between;align-items:flex-start;flex-direction:column;gap:24px}
+  html[data-theme] .auth-line{font-size:3.3rem;max-width:11ch;line-height:1.04;letter-spacing:-.03em}
+  html[data-theme] .auth-glass{display:block;position:absolute;right:48px;bottom:-14px;width:300px;height:auto;color:var(--gold);opacity:.9}
+  html[data-theme] .auth-rings{display:none}
+  html[data-theme] .auth-card{align-self:center;justify-self:center;width:min(420px,88%);margin:24px;border-radius:0;padding:0;background:transparent;position:relative}
+  html[data-theme] .auth-tools{position:fixed;top:20px;right:24px}
+}
+@media (max-width:819px){html[data-theme] .auth-card{border-radius:30px 30px 0 0;position:relative;padding:34px 22px 40px}}
+@media (prefers-reduced-motion:reduce){html[data-theme] .menu a,html[data-theme] .btn,html[data-theme] .rowcard,.mode-toggle{transition:none}.mode-toggle:hover{transform:none}}
+html[data-theme] .field input{margin-bottom:0}
+html[data-theme] .auth-sub{margin-top:18px}
+@media (min-width:820px){html[data-theme] .auth{grid-template-rows:1fr;min-height:100vh}}
+html[data-theme] .hero input{background:color-mix(in srgb,#fff 10%,transparent);border-color:color-mix(in srgb,#fff 20%,transparent);color:var(--wine-ink)}
+html[data-theme] .hero input::placeholder{color:var(--wine-mute)}
+html[data-theme] .field>.ico-in{margin:0}
+@media (max-width:819px){
+  html[data-theme] .auth-art{flex-direction:column;align-items:flex-start;gap:14px;padding:28px 22px 40px}
+  html[data-theme] .auth-sub{display:none}
+  html[data-theme] .auth-line{font-size:1.75rem;max-width:15ch;line-height:1.1}
+}

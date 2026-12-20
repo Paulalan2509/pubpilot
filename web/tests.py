@@ -607,14 +607,49 @@ class SetupAndCancelTests(WebBase):
         self.assertTrue(Notification.objects.filter(
             dedupe_key=f'sale_cancelled:{sale.pk}').exists())
 
-    def test_paid_note_cannot_be_cancelled(self):
-        sale = self.bill(items=1)
+    def _pay_note(self, sale):
         c = self.login(self.owner)
         c.post(reverse('web:sale_pay', args=[sale.pk]), {
             'method': 'CASH', 'amount': '100', 'key': str(uuid4())})
-        c.post(reverse('web:sale_cancel', args=[sale.pk]), {'reason': 'oops'})
+
+    def test_paid_note_cannot_be_cancelled_by_a_manager(self):
+        sale = self.bill(items=1)
+        self._pay_note(sale)
+        self.login(self.manager).post(
+            reverse('web:sale_cancel', args=[sale.pk]), {'reason': 'oops'})
         sale.refresh_from_db()
         self.assertEqual(sale.status, 'OPEN')
+
+    def test_owner_can_delete_a_paid_note_and_it_is_refunded(self):
+        from sales.models import Payment
+        sale = self.bill(items=1)
+        self._pay_note(sale)
+        c = self.login(self.owner)
+        # a reason is required
+        c.post(reverse('web:sale_cancel', args=[sale.pk]), {'reason': ''})
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'OPEN')
+        c.post(reverse('web:sale_cancel', args=[sale.pk]), {'reason': 'Erreur de caisse'})
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'CANCELLED')
+        paid = sum(p.amount for p in Payment.objects.filter(
+            sale=sale, kind='PAYMENT'))
+        back = sum(p.amount for p in Payment.objects.filter(
+            sale=sale, kind='REFUND'))
+        self.assertEqual(paid, back)
+        from core.models import AuditEvent
+        self.assertTrue(AuditEvent.objects.filter(
+            action='sale.cancelled', object_id=str(sale.pk)).exists())
+
+    def test_owner_sees_the_delete_form_on_a_paid_note(self):
+        sale = self.bill(items=1)
+        self._pay_note(sale)
+        page = self.login(self.owner).get(
+            reverse('web:sale_detail', args=[sale.pk]))
+        self.assertContains(page, 'Rembourser et supprimer')
+        page = self.login(self.manager).get(
+            reverse('web:sale_detail', args=[sale.pk]))
+        self.assertNotContains(page, 'Rembourser et supprimer')
 
     def test_cancelled_note_is_gone_and_cannot_be_opened(self):
         sale = self.bill(items=0)

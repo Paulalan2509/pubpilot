@@ -658,8 +658,8 @@ def cancel_open_sale(*, sale_id, user, reason=''):
     - A note with items needs a manager or the owner, plus a reason,
       and the owners are told. (Stock was never touched: it only moves
       when a sale is completed.)
-    - A note that has any payment cannot be cancelled here; refund and
-      void it through the normal route.
+    - A note that has payments can only be deleted by the owner, with a
+      reason: the payments are refunded the same way they were paid.
     The note keeps its number and is audited, so numbering has no gaps.
     """
 
@@ -670,13 +670,23 @@ def cancel_open_sale(*, sale_id, user, reason=''):
     if sale.status != Sale.Status.OPEN:
         raise ValidationError('Only an open note can be cancelled.')
 
-    if sale.payments.exists():
+    reason = (reason or '').strip()
+    has_payments = sale.payments.exists()
+    if has_payments and membership.role != PubMembership.Role.OWNER:
         raise ValidationError(
             'A note with a payment cannot be cancelled. '
-            'Complete it, or void the sale after refunding.'
+            'Complete it, or ask the owner.'
         )
+    if has_payments and not reason:
+        raise ValidationError(
+            'A reason is required to delete a note that was paid.')
 
-    reason = (reason or '').strip()
+    refunded = []
+    if has_payments:
+        # Owner only: give the money back by the same method, then drop
+        # the note. Each refund is its own record, so the books balance.
+        refunded = _refund_all_payments(sale, user, reason)
+
     item_count = sale.items.count()
 
     if item_count:
@@ -704,10 +714,13 @@ def cancel_open_sale(*, sale_id, user, reason=''):
         reason=sale.void_reason,
         before={'status': Sale.Status.OPEN, 'items': item_count,
                 'total_amount': total_before},
-        after={'status': Sale.Status.CANCELLED},
+        after={'status': Sale.Status.CANCELLED,
+               'refunded': [
+                   {'method': r['method'], 'amount': str(r['amount'])}
+                   for r in refunded]},
     )
 
-    if item_count:
+    if item_count or has_payments:
         notify_owners(
             pub=sale.pub, kind=Notification.Kind.SENSITIVE_ACTION,
             title=f'Note #{sale.number} supprimée',

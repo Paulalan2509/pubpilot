@@ -7,11 +7,12 @@
   <title>{% block title %}PubPilot{% endblock %} · PubPilot</title>
   <link rel="manifest" href="{% url 'web:manifest' %}">
   <link rel="icon" href="{% static 'web/icon-192.png' %}">
-  <script>try{var m=localStorage.getItem('pp-mode');if(m==='light'||m==='dark'){document.documentElement.dataset.mode=m}}catch(e){}</script>
+  <script>try{var m=localStorage.getItem('pp-mode');if(m==='light'||m==='dark'){document.documentElement.dataset.mode=m}}catch(e){}document.documentElement.dataset.eff=document.documentElement.dataset.mode||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');</script>
   <link rel="stylesheet" href="{% static_v 'web/app.css' %}">
   <link rel="stylesheet" href="{% static_v 'web/themes.css' %}">
   {% if request.pub %}{% brand_style request.pub %}{% endif %}
   <script src="{% static_v 'web/htmx.min.js' %}" defer></script>
+  <script src="{% static_v 'web/theme.js' %}" defer></script>
   <script src="{% static_v 'web/pos.js' %}" defer></script>
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
@@ -37,20 +38,20 @@
       {% endif %}
       {% if request.membership.role == 'OWNER' or request.membership.role == 'MANAGER' %}
       <p class="menu-title">Catalogue</p>
-      <a href="{% url 'web:product_list' %}" {% if page|slice:":7" == 'product' or page|slice:":8" == 'category' %}class="on" aria-current="page"{% endif %}>{% icon 'box' %}<span>Produits</span></a>
-      <a href="{% url 'web:stock_page' %}" {% if page == 'stock_page' %}class="on" aria-current="page"{% endif %}>{% icon 'box' %}<span>Stock</span></a>
-      <a href="{% url 'web:supplier_list' %}" {% if page|slice:":8" == 'supplier' %}class="on" aria-current="page"{% endif %}>{% icon 'users' %}<span>Fournisseurs</span></a>
-      <a href="{% url 'web:count_list' %}" {% if page|slice:":5" == 'count' %}class="on" aria-current="page"{% endif %}>{% icon 'check' %}<span>Inventaire</span></a>
-      <a href="{% url 'web:loss_report' %}" {% if page == 'loss_report' %}class="on" aria-current="page"{% endif %}>{% icon 'box' %}<span>Pertes</span></a>
+      <a href="{% url 'web:product_list' %}" {% if page|slice:":7" == 'product' or page|slice:":8" == 'category' %}class="on" aria-current="page"{% endif %}>{% icon 'bottle' %}<span>Produits</span></a>
+      <a href="{% url 'web:stock_page' %}" {% if page == 'stock_page' %}class="on" aria-current="page"{% endif %}>{% icon 'layers' %}<span>Stock</span></a>
+      <a href="{% url 'web:supplier_list' %}" {% if page|slice:":8" == 'supplier' %}class="on" aria-current="page"{% endif %}>{% icon 'truck' %}<span>Fournisseurs</span></a>
+      <a href="{% url 'web:count_list' %}" {% if page|slice:":5" == 'count' %}class="on" aria-current="page"{% endif %}>{% icon 'clipboard' %}<span>Inventaire</span></a>
+      <a href="{% url 'web:loss_report' %}" {% if page == 'loss_report' %}class="on" aria-current="page"{% endif %}>{% icon 'trenddown' %}<span>Pertes</span></a>
       {% endif %}
-      <a href="{% url 'web:incident_list' %}" {% if page|slice:":8" == 'incident' %}class="on" aria-current="page"{% endif %}>{% icon 'bell' %}<span>Casse et pertes</span></a>
+      <a href="{% url 'web:incident_list' %}" {% if page|slice:":8" == 'incident' %}class="on" aria-current="page"{% endif %}>{% icon 'alert' %}<span>Casse et pertes</span></a>
       {% if request.membership.role != 'EMPLOYEE' %}
       <p class="menu-title">Caisse</p>
       <a href="{% url 'web:money' %}" {% if page == 'money' or page == 'expense_new' or page == 'movement_new' %}class="on" aria-current="page"{% endif %}>{% icon 'wallet' %}<span>Dépenses</span></a>
       {% if request.membership.role == 'OWNER' or request.membership.role == 'MANAGER' %}
       <a href="{% url 'web:closing' %}" {% if page|slice:":7" == 'closing' %}class="on" aria-current="page"{% endif %}>{% icon 'lock' %}<span>Clôture de caisse</span></a>
       {% endif %}
-      <a href="{% url 'web:delivery_list' %}" {% if page|slice:":8" == 'delivery' %}class="on" aria-current="page"{% endif %}>{% icon 'box' %}<span>Livraisons</span></a>
+      <a href="{% url 'web:delivery_list' %}" {% if page|slice:":8" == 'delivery' %}class="on" aria-current="page"{% endif %}>{% icon 'package' %}<span>Livraisons</span></a>
       {% endif %}
     </nav>
     <div class="promo">
@@ -66,6 +67,9 @@
       <h1 class="top-title">{% block heading %}PubPilot{% endblock %}{% if request.pub %}<small class="top-pub">{{ request.pub.name }}</small>{% endif %}</h1>
       {% block search %}{% endblock %}
       <div class="top-tools">
+        <button class="round-btn mode-toggle" type="button" data-mode-toggle aria-label="Passer en mode sombre ou clair" title="Clair / sombre">
+          <span class="ico-moon">{% icon 'moon' 20 %}</span><span class="ico-sun">{% icon 'sun' 20 %}</span>
+        </button>
         <a class="round-btn" href="{% url 'web:notification_list' %}" aria-label="Notifications{% if request.unread_count %} ({{ request.unread_count }} non lues){% endif %}">
           {% icon 'bell' 20 %}{% if request.unread_count %}<b class="badge">{{ request.unread_count }}</b>{% endif %}
         </a>

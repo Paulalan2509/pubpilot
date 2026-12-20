@@ -1,8 +1,9 @@
 {% extends 'web/auth_base.html' %}
 {% block title %}Connexion{% endblock %}
 {% block content %}
-<h1>Connexion</h1>
-<p class="muted lead">Entrez vos identifiants pour ouvrir la caisse.</p>
+{% load ui %}
+<h1>Bon retour</h1>
+<p class="muted lead">Connectez-vous pour ouvrir la caisse.</p>
 {% if form.errors %}
 <div class="alert" role="alert">
   {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
@@ -10,12 +11,16 @@
 </div>
 {% endif %}
 <form method="post">{% csrf_token %}
-  <label>Identifiant
+  <label class="field"><span>Identifiant</span>
+    <span class="ico-in">{% icon 'user' 20 %}</span>
     <input name="username" value="{{ form.username.value|default:'' }}" autocomplete="username" autocapitalize="none" required autofocus>
   </label>
-  <label>Mot de passe
-    <input name="password" type="password" autocomplete="current-password" required>
+  <label class="field"><span>Mot de passe</span>
+    <span class="ico-in">{% icon 'lock' 20 %}</span>
+    <input name="password" id="pw" type="password" autocomplete="current-password" required>
+    <button class="reveal" type="button" aria-label="Afficher le mot de passe" onclick="var i=document.getElementById('pw');var s=i.type==='password';i.type=s?'text':'password';this.setAttribute('aria-label',s?'Masquer le mot de passe':'Afficher le mot de passe')">{% icon 'eye' 20 %}</button>
   </label>
   <button class="btn primary big wide" type="submit">Se connecter</button>
 </form>
+<p class="auth-fine">Propulsé par PubPilot</p>
 {% endblock %}

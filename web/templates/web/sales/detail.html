@@ -42,10 +42,19 @@
   </section>
   <div class="billcol">
   {% include 'web/sales/_panel.html' %}
-  {% if paid == 0 %}
-  <details class="card danger cancel">
+  {% if paid == 0 or is_owner %}
+  <details class="card danger cancel" id="supprimer">
     <summary>{% icon 'trash' 18 %}Supprimer cette note</summary>
-    {% if not items %}
+    {% if paid != 0 %}
+    <form method="post" action="{% url 'web:sale_cancel' sale.pk %}" onsubmit="return confirm('Supprimer la note n°{{ sale.number }} et rembourser {{ paid|fcfa:request.pub.currency }} ?');">{% csrf_token %}
+      <input type="hidden" name="from" value="detail">
+      <p class="muted">Cette note a déjà été payée ({{ paid|fcfa:request.pub.currency }}). Le paiement sera remboursé par le même moyen, puis la note sera supprimée. L'action est enregistrée.</p>
+      <label>Motif (obligatoire)
+        <textarea name="reason" rows="2" required></textarea>
+      </label>
+      <button class="btn danger" type="submit">Rembourser et supprimer</button>
+    </form>
+    {% elif not items %}
     <form method="post" action="{% url 'web:sale_cancel' sale.pk %}" onsubmit="return confirm('Supprimer la note n°{{ sale.number }} ?');">{% csrf_token %}
       <input type="hidden" name="from" value="detail">
       <p class="muted">La note est vide. Elle sera retirée de la liste.</p>

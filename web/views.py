@@ -341,6 +341,7 @@ def sale_detail(request, sale_id):
     context = _sale_context(request, sale)
     context['can_cancel_with_items'] = (
         request.membership.role != PubMembership.Role.EMPLOYEE)
+    context['is_owner'] = request.membership.role == PubMembership.Role.OWNER
     context['errors'] = request.session.pop('flash_errors', [])
     context['tiles'] = _tiles(request.pub)
     return render(request, 'web/sales/detail.html', context)

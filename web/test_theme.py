@@ -68,3 +68,21 @@ class ThemeTests(WebBase):
         from django.test import Client
         r = Client().get(reverse('web:login'))
         self.assertContains(r, 'data-theme="hybride"')
+
+
+class ShellTests(WebBase):
+
+    def test_mode_toggle_is_next_to_the_bell(self):
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        html = r.content.decode()
+        self.assertIn('data-mode-toggle', html)
+        self.assertLess(html.index('data-mode-toggle'),
+                        html.index('aria-label="Notifications'))
+        self.assertContains(r, 'web/theme.js')
+
+    def test_login_page_has_its_own_design_and_toggle(self):
+        from django.test import Client
+        r = Client().get(reverse('web:login'))
+        self.assertContains(r, 'Bon retour')
+        self.assertContains(r, 'data-mode-toggle')
+        self.assertContains(r, 'Se connecter')
