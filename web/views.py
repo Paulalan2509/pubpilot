@@ -24,6 +24,7 @@ from core import setup_services as setup
 from core.models import Pub
 from dashboard.services import (
     daily_sales_series,
+    hourly_sales_series,
     dashboard_summary,
     sales_trend,
     today_snapshot,
@@ -638,6 +639,23 @@ def dashboard(request):
     activity = inbox.list_notifications(
         pub_id=request.pub.pk, user=request.user, limit=5,
     )
+    hours = []
+    if range_key == 'today' and summary['role'] != PubMembership.Role.EMPLOYEE:
+        raw = hourly_sales_series(pub_id=request.pub.pk, user=request.user)
+        while raw and not raw[0]['total']:
+            raw = raw[1:]          # start the chart at the first sale
+        hours = _bars(raw)
+    todo = []
+    if summary['role'] == PubMembership.Role.OWNER:
+        from inventory.models import StockCount, StockIncident
+        n = StockCount.objects.filter(
+            pub=request.pub, status=StockCount.Status.SUBMITTED).count()
+        if n:
+            todo.append(('Inventaire à valider', n, 'web:count_list'))
+        n = StockIncident.objects.filter(
+            pub=request.pub, status=StockIncident.Status.OPEN).count()
+        if n:
+            todo.append(('Incident à examiner', n, 'web:incident_list'))
     donut = _donut(summary.get('payments_received_by_method') or {})
     progress = (
         setup.setup_progress(request.pub)
@@ -650,6 +668,8 @@ def dashboard(request):
         if range_key == 'today' else None,
         's': summary,
         'series': series,
+        'hours': hours,
+        'todo': todo,
         'donut': donut,
         'activity': activity,
         'range_key': range_key,

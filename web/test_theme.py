@@ -86,3 +86,32 @@ class ShellTests(WebBase):
         self.assertContains(r, 'Bon retour')
         self.assertContains(r, 'data-mode-toggle')
         self.assertContains(r, 'Se connecter')
+
+
+class DashboardLookTests(WebBase):
+
+    def test_owner_sees_todo_for_a_count_waiting_for_approval(self):
+        from inventory.models import StockCount
+        StockCount.objects.create(
+            pub=self.pub, status=StockCount.Status.SUBMITTED)
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertContains(r, 'Inventaire à valider')
+
+    def test_hourly_chart_shows_once_there_is_a_sale(self):
+        from django.utils import timezone
+        from sales.models import Sale
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertNotContains(r, 'Ventes par heure')
+        sale = self.bill(items=1)
+        Sale.objects.filter(pk=sale.pk).update(
+            status=Sale.Status.COMPLETED, completed_at=timezone.now())
+        r = self.login(self.owner).get(reverse('web:dashboard'))
+        self.assertContains(r, 'Ventes par heure')
+
+    def test_hourly_series_is_closed_to_outsiders(self):
+        from django.core.exceptions import ValidationError
+        from dashboard.services import hourly_sales_series
+        self.assertTrue(
+            hourly_sales_series(pub_id=self.pub.pk, user=self.owner))
+        with self.assertRaises(ValidationError):
+            hourly_sales_series(pub_id=self.pub.pk, user=self.outsider)

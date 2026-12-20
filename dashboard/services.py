@@ -329,6 +329,42 @@ def daily_sales_series(*, pub_id, user, days=7):
     return series
 
 
+def hourly_sales_series(*, pub_id, user):
+    """Sales per hour for the current service (from the last closing)."""
+    from django.db.models.functions import TruncHour
+
+    membership = require_active_pub_member(pub_id=pub_id, user=user)
+    pub = Pub.objects.get(pk=pub_id)
+    tz = ZoneInfo(pub.timezone)
+    first, last, _label = resolve_period(pub, 'today')
+    sales = _window(
+        Sale.objects.filter(pub=pub, status=Sale.Status.COMPLETED),
+        'completed_at', first, last,
+    )
+    if membership.role == R.EMPLOYEE:
+        sales = sales.filter(opened_by=user)
+    rows = {
+        row['h']: row for row in sales.annotate(
+            h=TruncHour('completed_at', tzinfo=tz),
+        ).values('h').annotate(total=Sum('total_amount'), n=Count('pk'))
+    }
+    hour = first.astimezone(tz).replace(minute=0, second=0, microsecond=0)
+    end = last.astimezone(tz)
+    # Never more than a day of bars.
+    if (end - hour) > timedelta(hours=24):
+        hour = end.replace(minute=0, second=0, microsecond=0) - timedelta(hours=23)
+    series = []
+    while hour <= end and len(series) < 25:
+        row = rows.get(hour)
+        series.append({
+            'hour': hour,
+            'total': row['total'] if row else _zero(),
+            'count': row['n'] if row else 0,
+        })
+        hour += timedelta(hours=1)
+    return series
+
+
 def today_snapshot(*, pub_id, user):
     """
     Light version of the summary for the sales screen, which is open all

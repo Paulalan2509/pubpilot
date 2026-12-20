@@ -49,6 +49,21 @@
     {% endif %}
   </section>
 
+  {% if hours %}
+  <section class="card">
+    <div class="card-head"><h2>Ventes par heure</h2><span class="muted">service en cours</span></div>
+    <div class="bars hours" style="grid-template-columns: repeat({{ hours|length }}, minmax(0, 1fr))" role="img" aria-label="Ventes par heure">
+      {% for h in hours %}
+      <div class="bar-col{% if forloop.last %} today{% endif %}" title="{{ h.hour|date:'H' }}h : {{ h.total|fcfa:currency }}">
+        <span class="bar-val">{% if h.total %}{{ h.total|short_fcfa }}{% endif %}</span>
+        <span class="bar-fill" style="height: {{ h.pct }}%"></span>
+        <span class="bar-day">{{ h.hour|date:"G" }}h</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   <section class="card">
     <div class="card-head"><h2>Ventes des 7 derniers jours</h2></div>
     <div class="bars" role="img" aria-label="Ventes par jour sur 7 jours">
@@ -100,6 +115,7 @@
     <div class="card-head"><h2>À traiter</h2></div>
     <a class="line link" href="{% url 'web:notification_list' %}">{% icon 'bell' 18 %}<span>Alertes non lues</span><b>{{ s.unread_notifications }}</b></a>
     <div class="line">{% icon 'alert' 18 %}<span>Demandes à examiner</span><b>{{ s.review_count }}</b></div>
+    {% for label, n, url in todo %}<a class="line link" href="{% url url %}">{% icon 'clipboard' 18 %}<span>{{ label }}</span><b>{{ n }}</b></a>{% endfor %}
     {% if s.closing.needs_review and not s.closing.reviewed %}<div class="line warn">{% icon 'lock' 18 %}<span>Clôture à vérifier</span><b>1</b></div>{% endif %}
   </section>
   {% endif %}

@@ -212,3 +212,37 @@ html[data-theme] button.tile .price{margin-top:auto}
 html[data-theme] button.tile strong{margin-bottom:0}
 html[data-theme] button.tile .muted{padding-bottom:0}
 html[data-theme] button.tile .stock{padding-bottom:10px}
+
+/* ------------------------------------------------------ owner dashboard */
+html[data-theme] .periods{gap:8px;margin-bottom:18px}
+html[data-theme] .period{border-radius:99px;min-height:42px;padding:0 18px;font-weight:700;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
+html[data-theme] .period.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+html[data-theme] .kpis{gap:14px}
+html[data-theme] .kpi{border:1px solid color-mix(in srgb,var(--line) 70%,transparent);padding:20px;gap:16px;transition:transform .18s,border-color .18s}
+html[data-theme] a.kpi:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}
+html[data-theme] .kpi-ico{width:48px;height:48px;border-radius:16px}
+html[data-theme] .kpi-label{font-weight:700;font-size:.88rem}
+html[data-theme] .kpis .kpi.accent{position:relative;overflow:hidden;padding:28px;border-color:transparent;color:var(--wine-ink);
+  background:linear-gradient(135deg,var(--wine),color-mix(in srgb,var(--wine) 68%,var(--gold)))}
+html[data-theme] .kpis .kpi.accent::after{content:"";position:absolute;right:-70px;top:-70px;width:260px;height:260px;border-radius:50%;
+  background:radial-gradient(circle,color-mix(in srgb,var(--gold) 40%,transparent),transparent 68%);pointer-events:none}
+html[data-theme] .kpis .kpi.accent .kpi-value{font-size:2.6rem;letter-spacing:-.035em}
+html[data-theme] .kpis .kpi.accent .kpi-ico{width:64px;height:64px;border-radius:20px;box-shadow:0 14px 28px -12px var(--gold)}
+html[data-theme] .trend{border-radius:99px;font-weight:800}
+html[data-theme] .bars{gap:8px;height:210px}
+html[data-theme] .bar-fill{border-radius:10px 10px 4px 4px;background:color-mix(in srgb,var(--gold) 38%,var(--soft));border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);transition:height .5s cubic-bezier(.2,.8,.2,1)}
+html[data-theme] .bar-col.today .bar-fill{background:linear-gradient(180deg,var(--gold),color-mix(in srgb,var(--gold) 72%,#000));border-color:transparent;box-shadow:0 14px 26px -14px var(--gold)}
+html[data-theme] .bar-val{font-weight:800;font-size:.74rem;color:var(--ink)}
+html[data-theme] .bars.hours .bar-val{font-size:.66rem}
+html[data-theme] .bars.hours .bar-day{font-size:.74rem}
+html[data-theme] .donut{width:190px;height:190px;filter:drop-shadow(0 16px 24px rgba(0,0,0,.18))}
+html[data-theme] .donut-hole{inset:30px;box-shadow:inset 0 0 0 1px var(--line)}
+html[data-theme] .donut-hole strong{font-family:var(--font-head);font-size:1.5rem}
+html[data-theme] .legend li{padding:7px 0;font-weight:600}
+html[data-theme] .rail .line,html[data-theme] .col .line{border-radius:14px}
+html[data-theme] .rail .line.link:hover{background:var(--soft)}
+html[data-theme] .rail .line b{min-width:28px;text-align:center;padding:2px 8px;border-radius:99px;background:var(--soft)}
+html[data-theme] .setup-card{border-left:0;background:linear-gradient(135deg,var(--surface),color-mix(in srgb,var(--gold) 10%,var(--surface)))}
+html[data-theme] .timeline li{border-radius:12px}
+@media (prefers-reduced-motion:reduce){html[data-theme] .bar-fill,html[data-theme] .kpi{transition:none}}
+html[data-theme] .kpi-value,html[data-theme] .totals .due,html[data-theme] .donut-hole strong{word-spacing:.16em}

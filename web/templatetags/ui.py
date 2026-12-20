@@ -10,7 +10,7 @@ from django.utils.safestring import mark_safe
 
 register = template.Library()
 
-NBSP = ' '  # narrow no-break space: "12 500"
+NBSP = ' '  # no-break space (every bundled font has it): "12 500"
 
 METHODS = {
     'CASH': 'Espèces',

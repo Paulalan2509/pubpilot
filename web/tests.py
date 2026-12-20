@@ -48,9 +48,9 @@ class WebBase(SalesTestBase):
 class FormattingTests(WebBase):
 
     def test_fcfa(self):
-        self.assertEqual(fcfa(Decimal('12500')), '12 500 FCFA')
+        self.assertEqual(fcfa(Decimal('12500')), '12 500 FCFA')
         self.assertEqual(fcfa(Decimal('500.00')), '500 FCFA')
-        self.assertEqual(fcfa(Decimal('1250.50')), '1 250,50 FCFA')
+        self.assertEqual(fcfa(Decimal('1250.50')), '1 250,50 FCFA')
         self.assertEqual(fcfa(0), '0 FCFA')
         self.assertEqual(fcfa('abc'), '')
 
@@ -219,7 +219,7 @@ class SaleScreenTests(WebBase):
         sale = self.bill(items=0)
         r = self.c.get(self.url('sale_detail', sale))
         self.assertContains(r, 'Test Beer')
-        self.assertContains(r, '1 000 FCFA')
+        self.assertContains(r, '1 000 FCFA')
         self.assertContains(r, 'hx-post')
 
     def test_tiles_show_stock_left_low_and_out(self):

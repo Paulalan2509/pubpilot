@@ -95,7 +95,7 @@ def _uuid(value):
 
 def _parse_amount(text):
     """'12 500', '12500,50' -> Decimal. None when it is not a number."""
-    cleaned = re.sub(r'[\s  ]', '', text or '').replace(',', '.')
+    cleaned = re.sub(r'[\s  ]', '', text or '').replace(',', '.')
     if not cleaned:
         return None
     try:
