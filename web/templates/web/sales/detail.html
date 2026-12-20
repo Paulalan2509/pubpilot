@@ -30,6 +30,9 @@
           {% else %}<span class="photo t{{ category|badge_tone }}">{{ pu.product.name|initials }}</span>{% endif %}
           <strong>{{ pu.product.name }}</strong>
           <span class="muted">{{ pu.unit.name_fr }}</span>
+          {% if pu.is_out %}<span class="stock out">{% icon 'alert' 14 %}Épuisé</span>
+          {% elif pu.is_low %}<span class="stock low">{% icon 'alert' 14 %}Plus que {{ pu.left }}</span>
+          {% elif pu.left is not None %}<span class="stock">{{ pu.left }} en stock</span>{% endif %}
           <span class="price">{{ pu.current_price|fcfa:currency }}</span>
         </button>
       </form>

@@ -173,3 +173,42 @@ html[data-theme] .field>.ico-in{margin:0}
   html[data-theme] .auth-sub{display:none}
   html[data-theme] .auth-line{font-size:1.75rem;max-width:15ch;line-height:1.1}
 }
+
+/* ------------------------------------------------ sales screen (tablet) */
+html[data-theme] .pos{gap:20px}
+html[data-theme] .grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+html[data-theme] button.tile{position:relative;overflow:hidden;padding:0;gap:0;border-radius:22px;background:var(--surface);
+  border:1px solid color-mix(in srgb,var(--line) 70%,transparent);box-shadow:var(--shadow);align-items:stretch;text-align:left;
+  transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+html[data-theme] button.tile:hover{outline:0;border-color:var(--gold);transform:translateY(-3px)}
+html[data-theme] button.tile:active{transform:scale(.97);background:var(--surface);color:var(--ink)}
+html[data-theme] button.tile .photo{width:100%;height:112px;margin:0;border-radius:0;box-shadow:none;object-fit:cover;
+  background:linear-gradient(160deg,var(--soft),color-mix(in srgb,var(--gold) 16%,var(--soft)));font-family:var(--font-head);font-size:1.7rem}
+html[data-theme] button.tile strong{padding:12px 14px 0;font-family:var(--font-head);font-size:1.02rem;line-height:1.2}
+html[data-theme] button.tile .muted{padding:2px 14px 0;font-size:.82rem}
+html[data-theme] button.tile .stock{display:flex;align-items:center;gap:5px;padding:6px 14px 0;font-size:.8rem;font-weight:600;color:var(--muted)}
+html[data-theme] button.tile .stock.low,html[data-theme] button.tile .stock.out{color:var(--bad);font-weight:800}
+html[data-theme] button.tile .price{margin:12px 0 0;padding:11px 14px;border-radius:0;background:var(--soft);color:var(--ink);
+  font-size:1.08rem;font-weight:800;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);text-align:left}
+html[data-theme] .cats{gap:8px}
+html[data-theme] .cat{border-radius:99px;min-height:44px;padding:0 20px;font-weight:700;background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+html[data-theme] .cat.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* the note, like a receipt */
+html[data-theme] .bill{border-radius:26px;padding:22px}
+html[data-theme] .bill-head{font-family:var(--font-head);font-size:1.5rem;letter-spacing:-.02em}
+html[data-theme] .lines li{border-bottom:1px dashed var(--line);padding:12px 0}
+html[data-theme] .lines .what strong{font-weight:700}
+html[data-theme] .stepper{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:99px;background:var(--soft)}
+html[data-theme] .step{width:34px;height:34px;border-radius:50%;border:0;background:var(--surface);color:var(--ink);display:grid;place-items:center;box-shadow:0 2px 6px -3px rgba(0,0,0,.4)}
+html[data-theme] .step:hover{background:var(--gold);color:var(--gold-ink)}
+html[data-theme] .totals .due{border-radius:18px;padding:16px 18px;font-family:var(--font-head);font-size:1.4rem;
+  background:linear-gradient(135deg,var(--ink),color-mix(in srgb,var(--ink) 80%,var(--gold)));color:var(--bg)}
+html[data-theme] .totals .due dd,html[data-theme] .totals .due dt{color:inherit}
+html[data-theme] .empty{padding:28px 10px;text-align:center;color:var(--muted)}
+html[data-theme] .tile-form{display:flex;height:100%}
+html[data-theme] button.tile{flex:1;justify-content:flex-start;width:100%}
+html[data-theme] button.tile .photo{flex:none}
+html[data-theme] button.tile .price{margin-top:auto}
+html[data-theme] button.tile strong{margin-bottom:0}
+html[data-theme] button.tile .muted{padding-bottom:0}
+html[data-theme] button.tile .stock{padding-bottom:10px}

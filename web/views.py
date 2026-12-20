@@ -251,8 +251,24 @@ def _tiles(pub):
         .select_related('product', 'product__category', 'unit')
         .order_by('product__category__name', 'product__name')
     )
+    units = list(units)
+    from inventory.models import StockBalance
+    balance = dict(StockBalance.objects.filter(
+        pub=pub, product_id__in={u.product_id for u in units},
+    ).values_list('product_id', 'quantity'))
     groups = {}
     for pu in units:
+        # How many of THIS unit the shelf still holds, for the tile.
+        if pu.product.track_inventory:
+            stock = balance.get(pu.product_id, 0)
+            factor = pu.conversion_factor or 1
+            pu.left = int(stock // factor)
+            reorder = pu.product.reorder_level
+            pu.is_out = pu.left <= 0
+            pu.is_low = (not pu.is_out) and (
+                reorder is not None and stock <= reorder)
+        else:
+            pu.left, pu.is_out, pu.is_low = None, False, False
         groups.setdefault(pu.product.category.name, []).append(pu)
     return list(groups.items())
 

@@ -222,6 +222,21 @@ class SaleScreenTests(WebBase):
         self.assertContains(r, '1 000 FCFA')
         self.assertContains(r, 'hx-post')
 
+    def test_tiles_show_stock_left_low_and_out(self):
+        sale = self.bill(items=0)
+        r = self.c.get(self.url('sale_detail', sale))
+        self.assertContains(r, '20 en stock')
+        self.balance.quantity = 4
+        self.balance.save()
+        self.beer.reorder_level = 10
+        self.beer.save()
+        r = self.c.get(self.url('sale_detail', sale))
+        self.assertContains(r, 'Plus que 4')
+        self.balance.quantity = 0
+        self.balance.save()
+        r = self.c.get(self.url('sale_detail', sale))
+        self.assertContains(r, 'Épuisé')
+
     def test_tapping_a_tile_adds_a_line_and_returns_only_the_panel(self):
         sale = self.bill(items=0)
         r = self.htmx(self.c, self.url('sale_add_item', sale), {
