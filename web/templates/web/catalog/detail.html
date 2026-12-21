@@ -13,7 +13,7 @@
   <div>
     <p>{% if product.is_active %}<span class="chip completed">Actif</span>{% else %}<span class="chip voided">Désactivé</span>{% endif %}</p>
     <p class="muted">{{ product.category.name }} · unité de stock : {{ product.stock_unit.name_fr }}</p>
-    {% if product.track_inventory %}<p><strong>Stock : {{ balance.quantity|qty|default:"0" }} {{ product.stock_unit.name_fr }}</strong>
+    {% if product.track_inventory %}<p class="stock-line"><strong>Stock : {{ balance.quantity|qty|default:"0" }} {{ product.stock_unit.name_fr }}</strong>
       {% if balance and balance.average_unit_cost %}<span class="muted"> · coût moyen {{ balance.average_unit_cost|fcfa:request.pub.currency }}</span>{% endif %}</p>
     <div class="tool-btns">
       <a class="btn primary" href="{% url 'web:delivery_new' %}">Réceptionner une livraison</a>
