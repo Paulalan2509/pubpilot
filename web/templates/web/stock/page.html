@@ -3,13 +3,13 @@
 {% block title %}Stock{% endblock %}
 {% block heading %}Stock{% endblock %}
 {% block content %}
-<section class="kpis">
-  <div class="kpi"><div><p class="kpi-label">Valeur du stock</p>
+<section class="kpis kpis-3">
+  <div class="kpi accent"><span class="kpi-ico">{% icon 'layers' 22 %}</span><div><p class="kpi-label">Valeur du stock</p>
     <p class="kpi-value">{{ data.value|fcfa:request.pub.currency }}</p>
     <p class="kpi-note">{{ data.count }} produit{{ data.count|pluralize }} suivi{{ data.count|pluralize }}</p></div></div>
-  <div class="kpi"><div><p class="kpi-label">Stock bas</p>
+  <div class="kpi"><span class="kpi-ico amber">{% icon 'trenddown' 22 %}</span><div><p class="kpi-label">Stock bas</p>
     <p class="kpi-value">{{ data.low }}</p><p class="kpi-note">à commander bientôt</p></div></div>
-  <div class="kpi"><div><p class="kpi-label">En rupture</p>
+  <div class="kpi"><span class="kpi-ico red">{% icon 'package' 22 %}</span><div><p class="kpi-label">En rupture</p>
     <p class="kpi-value">{{ data.zero }}</p><p class="kpi-note">à zéro</p></div></div>
 </section>
 
@@ -21,14 +21,14 @@
 
 <div class="cards">
   {% for r in rows %}
-  <a class="rowcard" href="{% url 'web:stock_product' r.product.pk %}">
+  <a class="rowcard st-{{ r.status|lower }}" href="{% url 'web:stock_product' r.product.pk %}">
     {% if r.product.image %}<img class="photo" src="{{ r.product.image.url }}" alt="" loading="lazy">
     {% else %}<span class="photo t{{ r.product.category.name|badge_tone }}">{{ r.product.name|initials }}</span>{% endif %}
     <span class="rc-text"><strong>{{ r.product.name }}
       {% if r.status == 'ZERO' %}<span class="chip voided">Rupture</span>
       {% elif r.status == 'LOW' %}<span class="chip warn">Stock bas</span>{% endif %}</strong>
       <span class="muted">{{ r.quantity|qty }} {{ r.product.stock_unit.name_fr }} · {{ r.value|fcfa:request.pub.currency }}{% if r.cost %} · coût moyen {{ r.cost|fcfa:request.pub.currency }}{% endif %}</span></span>
-    {% icon 'down' 18 %}
+    <span class="qty-pill">{{ r.quantity|qty }}<small>{{ r.product.stock_unit.name_fr }}</small></span>
   </a>
   {% empty %}<p class="empty">{% if show == 'alertes' %}Aucune alerte de stock.{% else %}Aucun produit suivi.{% endif %}</p>{% endfor %}
 </div>

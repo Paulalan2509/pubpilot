@@ -17,7 +17,7 @@
 
 <div class="cards">
   {% for c in categories %}
-  <div class="closing-row{% if not c.is_active %} off{% endif %}">
+  <div class="closing-row cat-row{% if not c.is_active %} off{% endif %}">
     <form method="post" action="{% url 'web:category_rename' c.pk %}" class="inline-form">{% csrf_token %}
       <label>Nom <input name="name" value="{{ c.name }}" required maxlength="100"></label>
       <button class="btn" type="submit">Renommer</button>

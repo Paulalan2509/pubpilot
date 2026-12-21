@@ -14,7 +14,7 @@
 
 <form method="get" class="filters">
   <label class="sr" for="q">Chercher un produit</label>
-  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Chercher un produit" autocomplete="off">
+  <span class="search-wrap">{% icon 'search' 18 %}<input id="q" type="search" name="q" value="{{ q }}" placeholder="Chercher un produit" autocomplete="off"></span>
   <select name="categorie" aria-label="Catégorie">
     <option value="">Toutes les catégories</option>
     {% for c in categories %}<option value="{{ c.pk }}"{% if c.pk|stringformat:"s" == category_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
@@ -29,14 +29,14 @@
 
 <div class="cards">
   {% for r in rows %}
-  <a class="rowcard" href="{% url 'web:product_detail' r.p.pk %}">
+  <a class="rowcard{% if r.low %} st-low{% elif r.p.track_inventory and r.qty is not None and r.qty <= 0 %} st-zero{% endif %}" href="{% url 'web:product_detail' r.p.pk %}">
     {% if r.p.image %}<img class="photo" src="{{ r.p.image.url }}" alt="" loading="lazy">
     {% else %}<span class="photo t{{ r.p.category.name|badge_tone }}">{{ r.p.name|initials }}</span>{% endif %}
     <span class="rc-text"><strong>{{ r.p.name }}
       {% if not r.p.is_active %}<span class="chip voided">Désactivé</span>{% endif %}
       {% if r.low %}<span class="chip warn">Stock bas</span>{% endif %}</strong>
       <span class="muted">{{ r.p.category.name }}{% if r.sale %} · {{ r.sale.current_price|fcfa:request.pub.currency }} / {{ r.sale.unit.name_fr }}{% endif %}{% if r.p.track_inventory and r.qty is not None %} · stock {{ r.qty|qty }}{% endif %}</span></span>
-    {% icon 'down' 18 %}
+    {% if r.sale %}<span class="price-col">{{ r.sale.current_price|fcfa:request.pub.currency }}<small>/ {{ r.sale.unit.name_fr }}</small></span>{% endif %}
   </a>
   {% empty %}<p class="empty">Aucun produit ne correspond.</p>{% endfor %}
 </div>
