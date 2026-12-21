@@ -1465,3 +1465,49 @@ updated.
 context available in the development conversation. Verify actual source
 files, migration state and test results before treating any checklist
 item as currently complete.*
+
+
+## Stages 19b–25 — catalogue clean-up, themes and 2026 interface
+
+Full test suite after Stage 23: **763 tests, OK (1 skipped)** on PostgreSQL.
+Stages 24 and 25 change templates and CSS only (no new tests, no migration;
+the `web` suite of 265 tests passes).
+
+| Stage | What it adds | Migration |
+|-------|--------------|-----------|
+| 19b | Owner-only deletion of products with no history (sales, deliveries, counts, incidents). "Nettoyer le catalogue" screen with bulk delete. Stock shortcut buttons on the product page. Audit event `product.deleted`. | none |
+| 20 | **Apparence**: each pub picks a theme (*Hybride* or *Marché*) and a mode (clair, sombre, auto) under Réglages. `Pub.theme`, `core.setup_services.set_theme` (owner only, audit `pub.theme_changed`). Self-hosted fonts (Fraunces, DM Sans, Manrope). A pub's own brand colours still override the theme accent and menu. | `core.0008_pub_theme` |
+| 21 | Dark/light toggle beside the notification bell on every page and on login. New icon set and floating sidebar. New login page. The **owner can delete an open note that already has payments**: payments are refunded, a reason is required, the action is audited and owners are notified (managers are still refused). | none |
+| 22 | Sales screen tiles show stock left ("Plus que N", "Épuisé"); receipt-style bill, stepper and category pills. | none |
+| 23 | Owner dashboard: "Ventes par heure" chart, to-do links (counts waiting for validation, open incidents), larger KPI hero. Thousands separator changed to U+00A0 because the bundled fonts have no U+202F glyph. | none |
+| 24 | Restyled product list, categories and stock pages: search pill, price column, coloured stock-state pills, stock KPI cards. | none |
+| 25 | Restyled product page and the form screens (deliveries, counts, incidents, losses): two-column forms, soft rounded fields, tile checkboxes. | none |
+
+### Theming rules (for future screens)
+
+-   Theme tokens live in `web/static/web/themes.css`, loaded after `app.css`.
+    The page root carries `data-theme` (`hybride` or `marche`) and `data-mode`
+    (`light` or `dark`; absent means automatic). Use the variables
+    (`--gold`, `--wine`, `--ink`, `--surface`, `--line`, `--ok`, `--bad`, …),
+    never hard-coded colours.
+-   Pubs with custom brand colours get `html.brand-custom[data-theme]`
+    overrides emitted by the `brand_style` template tag.
+-   After a front-end update, hard refresh with Ctrl+Shift+R.
+-   Amounts go through the `fcfa` filter; do not format money by hand.
+
+### Behaviour worth knowing
+
+-   Only the owner can delete products (when unused) and delete paid open notes.
+-   Deleting a product is refused as soon as it has any history; deactivate it
+    instead.
+-   Switching theme or mode never changes data; it is stored per pub (theme)
+    and per browser (mode).
+
+### Still open
+
+-   Quantity badge on sales tiles is not live-updated (only the bill panel swaps).
+-   Offline queue for the sales screen; security, backups and deployment;
+    product photo serving in production.
+-   Gross margin on the dashboard only once purchase-cost data is reliable.
+-   Some service error messages are still in English; no public sign-up;
+    `allow_negative_stock` is not enforced; no supplier-debt tracking.
