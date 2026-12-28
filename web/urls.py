@@ -14,6 +14,7 @@ urlpatterns = [
     path('', views.home, name='home'),
     path('connexion/', views.LoginView.as_view(), name='login'),
     path('deconnexion/', views.logout_view, name='logout'),
+    path('compte/mot-de-passe/', views.password_change, name='password_change'),
     path('pub/', views.pub_switch, name='pub_switch'),
     path('manifest.webmanifest', views.manifest, name='manifest'),
 

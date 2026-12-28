@@ -94,7 +94,21 @@ h2 { font-size: 1.05rem; font-weight: 800; }
 }
 .tabs a { position: relative; flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 0; border-radius: 14px;
   color: var(--wine-mute); text-decoration: none; font-size: .74rem; font-weight: 700; }
-.tabs a.on { color: var(--gold-ink); background: var(--gold); }
+.tabs .tab-more { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 0; border-radius: 14px; border: 0; background: none;
+  color: var(--wine-mute); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; }
+.tabs a.on, .tabs .tab-more.on { color: var(--gold-ink); background: var(--gold); }
+.more-sheet[hidden] { display: none; }
+.more-sheet { position: fixed; inset: 0; z-index: 24; }
+.more-back { position: absolute; inset: 0; background: rgba(10, 6, 8, .5); }
+.more-panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  padding: 12px 14px calc(84px + env(safe-area-inset-bottom)); background: var(--surface); border-radius: 24px 24px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.25); }
+.more-grip { grid-column: 1 / -1; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; }
+.more-panel hr { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.more-panel form { display: contents; }
+.more-panel a, .more-panel button { display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 16px; background: var(--soft); border: 0;
+  color: var(--ink); font: inherit; font-weight: 700; font-size: .92rem; text-decoration: none; cursor: pointer; text-align: left; }
+.more-panel a:active, .more-panel button:active { background: var(--gold); color: var(--gold-ink); }
+@media (min-width: 820px) { .more-sheet { display: none !important; } }
 .tabs .badge { position: absolute; top: 2px; right: 26%; }
 .pos-mode .tabs { display: none; }
 
@@ -174,6 +188,8 @@ textarea { border-radius: 14px; }
 input:focus, textarea:focus { border-color: var(--gold); outline: none; background: var(--surface); }
 .alert { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; font-weight: 700; }
 .alert p { margin: 0; }
+.alert.ok { background: var(--ok-bg); color: var(--ok); }
+.field-error { display: block; color: var(--bad); font-weight: 700; margin-top: 4px; }
 .chip { display: inline-block; padding: 1px 10px; border-radius: 99px; font-size: .74rem; font-weight: 800; background: var(--soft); color: var(--muted); }
 .chip.completed { background: var(--ok-bg); color: var(--ok); }
 .chip.voided { background: var(--bad-bg); color: var(--bad); }

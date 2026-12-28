@@ -35,3 +35,21 @@
   if (dark && dark.addEventListener) dark.addEventListener('change', paint);
   paint();
 })();
+
+// "Plus" sheet on phones: opens the full menu above the bottom tabs.
+(function () {
+  var sheet = document.getElementById('more-sheet');
+  if (!sheet) return;
+  var opener = document.querySelector('[data-more-open]');
+  function setOpen(open) {
+    sheet.hidden = !open;
+    document.body.classList.toggle('more-open', open);
+    if (opener) opener.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-more-open]')) { setOpen(sheet.hidden); return; }
+    if (!sheet.hidden && (e.target.closest('[data-more-close]') || e.target.closest('#more-sheet a'))) setOpen(false);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) setOpen(false); });
+  window.addEventListener('pageshow', function () { setOpen(false); });
+})();

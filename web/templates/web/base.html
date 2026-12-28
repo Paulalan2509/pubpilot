@@ -81,6 +81,7 @@
           <div class="me-menu">
             {% if request.pub %}<p class="muted">{{ request.pub.name }}</p>
             <a href="{% url 'web:pub_switch' %}">{% icon 'swap' 18 %}Changer de pub</a>{% endif %}
+            <a href="{% url 'web:password_change' %}">{% icon 'key' 18 %}Changer mon mot de passe</a>
             <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}
               <button type="submit">{% icon 'logout' 18 %}Quitter</button>
             </form>
@@ -95,13 +96,41 @@
   </div>
 
   {% if request.pub %}
+  {% with role=request.membership.role %}
+  <div class="more-sheet" id="more-sheet" hidden>
+    <div class="more-back" data-more-close></div>
+    <nav class="more-panel" aria-label="Tout le menu">
+      <div class="more-grip" aria-hidden="true"></div>
+      {% if role == 'OWNER' %}<a href="{% url 'web:settings' %}">{% icon 'gear' %}<span>Réglages</span></a>{% endif %}
+      {% if role == 'OWNER' or role == 'MANAGER' %}
+      <a href="{% url 'web:product_list' %}">{% icon 'bottle' %}<span>Produits</span></a>
+      <a href="{% url 'web:stock_page' %}">{% icon 'layers' %}<span>Stock</span></a>
+      <a href="{% url 'web:supplier_list' %}">{% icon 'truck' %}<span>Fournisseurs</span></a>
+      <a href="{% url 'web:count_list' %}">{% icon 'clipboard' %}<span>Inventaire</span></a>
+      <a href="{% url 'web:loss_report' %}">{% icon 'trenddown' %}<span>Pertes</span></a>
+      {% endif %}
+      <a href="{% url 'web:incident_list' %}">{% icon 'alert' %}<span>Casse et pertes</span></a>
+      {% if role != 'EMPLOYEE' %}
+      <a href="{% url 'web:money' %}">{% icon 'wallet' %}<span>Dépenses</span></a>
+      {% if role == 'OWNER' or role == 'MANAGER' %}<a href="{% url 'web:closing' %}">{% icon 'lock' %}<span>Clôture de caisse</span></a>{% endif %}
+      <a href="{% url 'web:delivery_list' %}">{% icon 'package' %}<span>Livraisons</span></a>
+      {% endif %}
+      <hr>
+      <a href="{% url 'web:password_change' %}">{% icon 'key' %}<span>Changer mon mot de passe</span></a>
+      <a href="{% url 'web:pub_switch' %}">{% icon 'swap' %}<span>Changer de pub</span></a>
+      <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}
+        <button type="submit">{% icon 'logout' %}<span>Quitter</span></button>
+      </form>
+    </nav>
+  </div>
   <nav class="tabs" aria-label="Menu">
     <a href="{% url 'web:dashboard' %}" {% if page == 'dashboard' %}class="on"{% endif %}>{% icon 'home' %}<span>Accueil</span></a>
     <a href="{% url 'web:sale_list' %}" {% if page|slice:":4" == 'sale' %}class="on"{% endif %}>{% icon 'cart' %}<span>Ventes</span></a>
     <a href="{% url 'web:customer_list' %}" {% if page|slice:":8" == 'customer' %}class="on"{% endif %}>{% icon 'users' %}<span>Clients</span></a>
-    {% if request.membership.role == 'OWNER' %}<a href="{% url 'web:settings' %}" {% if page|slice:":8" == 'settings' %}class="on"{% endif %}>{% icon 'gear' %}<span>Réglages</span></a>{% endif %}
     <a href="{% url 'web:notification_list' %}" {% if page|slice:":12" == 'notification' %}class="on"{% endif %}>{% icon 'bell' %}<span>Alertes</span>{% if request.unread_count %}<b class="badge">{{ request.unread_count }}</b>{% endif %}</a>
+    <button type="button" class="tab-more{% if page != 'dashboard' and page|slice:':4' != 'sale' and page|slice:':8' != 'customer' and page|slice:':12' != 'notification' %} on{% endif %}" data-more-open aria-expanded="false" aria-controls="more-sheet">{% icon 'more' %}<span>Plus</span></button>
   </nav>
+  {% endwith %}
   {% endif %}
 </div>
 {% endwith %}

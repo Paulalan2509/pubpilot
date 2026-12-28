@@ -112,6 +112,31 @@ def logout_view(request):
     return redirect('web:login')
 
 
+_PW_LABELS = {
+    'old_password': 'Ancien mot de passe',
+    'new_password1': 'Nouveau mot de passe',
+    'new_password2': 'Confirmer le nouveau mot de passe',
+}
+
+
+@pub_required
+def password_change(request):
+    """Everyone changes their own password; the session stays signed in."""
+    from django.contrib.auth import update_session_auth_hash
+    from django.contrib.auth.forms import PasswordChangeForm
+
+    form = PasswordChangeForm(request.user, request.POST or None)
+    for name, label in _PW_LABELS.items():
+        form.fields[name].label = label
+    if request.method == 'POST' and form.is_valid():
+        user = form.save()
+        update_session_auth_hash(request, user)
+        return redirect(reverse('web:password_change') + '?ok=1')
+    return render(request, 'web/password_change.html', {
+        'form': form, 'done': request.GET.get('ok') == '1',
+    })
+
+
 @login_required
 def pub_switch(request):
     memberships = list(

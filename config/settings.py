@@ -33,8 +33,6 @@ DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.trycloudflare.com']
 CSRF_TRUSTED_ORIGINS = ['https://*.trycloudflare.com']
-
-
 # Application definition
 
 INSTALLED_APPS = [
@@ -161,5 +159,3 @@ SESSION_SAVE_EVERY_REQUEST = True
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
-
-
