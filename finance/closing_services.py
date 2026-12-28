@@ -34,6 +34,7 @@ from .models import (
     DailyClosing,
     Expense,
     MoneySource,
+    RegisterSession,
     Status,
 )
 from .services import (
@@ -165,11 +166,19 @@ def _prepare(pub):
     last = _last_closing(pub)
     first = last.period_end if last else None
     now = credit_math.now()
+    session = RegisterSession.objects.filter(
+        pub=pub, closing__isnull=True).first()
+    if session is not None:
+        # The day starts from the counted opening, not the last closing.
+        first = session.opened_at
     if first and now <= first:
         raise ValidationError('Nothing has happened since the last closing.')
 
     opening = {s: Decimal('0') for s in MoneySource.values}
-    if last:
+    if session is not None:
+        for source, value in session.counted.items():
+            opening[source] = Decimal(value)
+    elif last:
         for line in last.lines.all():
             opening[line.source] = line.counted
 
@@ -277,6 +286,8 @@ def close_day(*, pub_id, user, counted, reasons=None, idempotency_key=None):
         needs_review=needs_review, summary=data['summary'],
         closed_by=user, idempotency_key=idempotency_key,
     )
+    RegisterSession.objects.filter(
+        pub=pub, closing__isnull=True).update(closing=closing)
     for source, expected, counted_amount, diff, reason in lines:
         ClosingLine.objects.create(
             closing=closing, source=source,
@@ -334,6 +345,13 @@ def reopen_closing(*, closing_id, user, reason):
     if latest is None or latest.pk != closing.pk:
         raise ValidationError('Only the latest closing can be reopened.')
 
+    if RegisterSession.objects.filter(
+            pub=pub, closing__isnull=True).exists():
+        raise ValidationError(
+            'The register is open again. Close it before reopening '
+            'an earlier closing.')
+    # The opening it covered is open again, so the new closing starts there.
+    RegisterSession.objects.filter(closing=closing).update(closing=None)
     closing.status = DailyClosing.Status.REOPENED
     closing.reopened_by = user
     closing.reopened_at = credit_math.now()

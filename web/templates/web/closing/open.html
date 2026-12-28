@@ -1,0 +1,58 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Ouvrir la caisse{% endblock %}
+{% block heading %}Ouvrir la caisse{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+
+{% if session %}
+<section class="card narrow">
+  <h2 class="sec">La caisse est déjà ouverte</h2>
+  <p class="muted">Ouverte le {{ session.opened_at|date:"d/m à H:i" }} par {{ session.opened_by.get_username }}.</p>
+  <a class="btn primary big" href="{% url 'web:sale_list' %}">Aller aux ventes</a>
+</section>
+{% elif step == 'compare' %}
+<section class="card">
+  <h2 class="sec">Comparaison avec le système</h2>
+  <p class="muted">Un motif est obligatoire pour chaque écart. Au-dessus de {{ tolerance|fcfa:request.pub.currency }}, le propriétaire est prévenu.</p>
+  <form method="post" action="{% url 'web:register_open' %}" class="closing-form">{% csrf_token %}
+    <input type="hidden" name="step" value="open">
+    <input type="hidden" name="key" value="{{ key }}">
+    {% for r in rows %}
+    <input type="hidden" name="count_{{ r.source }}" value="{{ form|get_item:r.source }}">
+    <div class="closing-row{% if r.big %} big{% elif r.difference != 0 %} off{% endif %}">
+      <h3>{{ r.label }}</h3>
+      <dl class="figs">
+        <div><dt>Attendu</dt><dd>{{ r.expected|fcfa:request.pub.currency }}</dd></div>
+        <div><dt>Compté</dt><dd>{{ r.counted|fcfa:request.pub.currency }}</dd></div>
+        <div class="diff"><dt>Écart</dt><dd>{{ r.difference|signed_fcfa:request.pub.currency }}</dd></div>
+      </dl>
+      {% if r.needs_reason %}
+      <label>Motif de l'écart (obligatoire)
+        <input name="reason_{{ r.source }}" value="{{ r.reason }}" maxlength="500" required autocomplete="off">
+      </label>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div class="tool-btns">
+      <button class="btn primary big" type="submit">{% icon 'check' 18 %}Confirmer l'ouverture</button>
+      <a class="btn" href="{% url 'web:register_open' %}">Recompter</a>
+    </div>
+  </form>
+</section>
+{% else %}
+<section class="card narrow">
+  <h2 class="sec">Comptez l'argent de départ</h2>
+  <p class="muted">Comptez ce qu'il y a dans chaque caisse avant la première vente, puis saisissez les montants.</p>
+  <form method="post" action="{% url 'web:register_open' %}" class="closing-form">{% csrf_token %}
+    <input type="hidden" name="step" value="compare">
+    {% for code, label in sources %}
+    <label>{{ label }} compté (FCFA)
+      <input name="count_{{ code }}" inputmode="decimal" value="{{ form|get_item:code }}" required autocomplete="off">
+    </label>
+    {% endfor %}
+    <button class="btn primary big" type="submit">Comparer</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

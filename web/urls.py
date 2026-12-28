@@ -174,6 +174,9 @@ urlpatterns = [
 
     # Daily closing
     path('cloture/', clv.closing_page, name='closing'),
+    path('caisse/ouvrir/', clv.register_open, name='register_open'),
+    path('cloture/ouverture-obligatoire/', clv.register_requirement,
+         name='register_requirement'),
     path('cloture/tolerance/', clv.closing_tolerance,
          name='closing_tolerance'),
     path('cloture/<uuid:closing_id>/', clv.closing_detail,

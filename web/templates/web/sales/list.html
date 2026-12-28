@@ -11,6 +11,11 @@
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 {% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
 
+{% if register_closed and register_required or register_closed and is_payer %}
+<div class="notice warn" role="status">{% icon 'alert' 18 %}La caisse n'est pas ouverte{% if register_required %} : la vente est bloquée{% endif %}.
+  {% if is_payer %}<a href="{% url 'web:register_open' %}">Ouvrir la caisse</a>{% else %}Demandez au gérant ou au caissier de l'ouvrir.{% endif %}</div>
+{% endif %}
+
 <div class="split">
 <div class="col">
   <section class="card hero" id="nouvelle">

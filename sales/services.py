@@ -175,6 +175,9 @@ def open_sale(
                 )
             return existing
 
+    from finance.register_services import require_register_open
+    require_register_open(pub_id=pub.pk)
+
     last_number = (
         Sale.objects.filter(pub=pub)
         .order_by('-number')

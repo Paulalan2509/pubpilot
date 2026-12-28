@@ -6,6 +6,13 @@
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 {% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
 
+{% if session %}
+<div class="notice" role="status">{% icon 'check' 18 %}Caisse ouverte depuis le {{ session.opened_at|date:"d/m à H:i" }} par {{ session.opened_by.get_username }}.</div>
+{% elif step != 'compare' %}
+<div class="notice warn" role="status">{% icon 'alert' 18 %}La caisse n'est pas ouverte.
+  <a href="{% url 'web:register_open' %}">Ouvrir la caisse</a></div>
+{% endif %}
+
 {% if problem %}
 <p class="empty">{{ problem }}</p>
 {% elif step == 'compare' %}
@@ -61,7 +68,7 @@
 {% else %}
 
 <section class="kpis">
-  <div class="kpi"><div><p class="kpi-label">Ventes depuis la dernière clôture</p>
+  <div class="kpi"><div><p class="kpi-label">Ventes {% if session %}depuis l'ouverture{% else %}depuis la dernière clôture{% endif %}</p>
     <p class="kpi-value">{{ preview.summary.sales_total|fcfa:request.pub.currency }}</p>
     <p class="kpi-note">{{ preview.summary.sales_count }} vente{{ preview.summary.sales_count|pluralize }}{% if preview.summary.voided_count %} · {{ preview.summary.voided_count }} annulée{{ preview.summary.voided_count|pluralize }}{% endif %}</p></div></div>
   <div class="kpi"><div><p class="kpi-label">Dépenses</p>
@@ -122,6 +129,10 @@
     <button class="btn" type="submit">Enregistrer</button>
   </form>
   <p class="muted">Un écart plus grand que ce montant signale la clôture. Le propriétaire est prévenu à chaque clôture, avec ou sans écart.</p>
+  <form method="post" action="{% url 'web:register_requirement' %}" class="inline-form">{% csrf_token %}
+    <label class="check"><input type="checkbox" name="required"{% if register_required %} checked{% endif %}> Bloquer la vente tant que la caisse n'est pas ouverte</label>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
 </section>
 {% endif %}
 {% endblock %}

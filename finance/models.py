@@ -363,3 +363,44 @@ class ClosingLine(models.Model):
                 name='closing_line_difference_needs_reason',
             ),
         ]
+
+
+class RegisterSession(models.Model):
+    """
+    The opening of the register: the money counted in each source when
+    the day starts. It stays open until a daily closing covers it. The
+    closing then starts from these counted amounts.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pub = models.ForeignKey(
+        'core.Pub', on_delete=models.PROTECT, related_name='register_sessions',
+    )
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='opened_registers',
+    )
+    opened_at = models.DateTimeField()
+    # Per source, as strings: what the system expected, what was counted.
+    expected = models.JSONField()
+    counted = models.JSONField()
+    reasons = models.JSONField(default=dict, blank=True)
+    needs_review = models.BooleanField(default=False)
+    # Set when a daily closing covers this opening.
+    closing = models.OneToOneField(
+        DailyClosing, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='register_session',
+    )
+    idempotency_key = models.UUIDField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ['-opened_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['pub'], condition=Q(closing__isnull=True),
+                name='register_one_open_per_pub',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Register opened {self.opened_at:%Y-%m-%d %H:%M}'

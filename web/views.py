@@ -55,6 +55,8 @@ from sales.services import (
     void_sale,
 )
 
+from finance.register_services import get_open_session, is_register_required
+
 from . import lockout
 from .access import is_manager_or_owner, is_payer, pub_required
 
@@ -247,6 +249,8 @@ def sale_list(request):
         'open_sales': open_sales,
         'recent': recent,
         'new_key': uuid4(),
+        'register_closed': get_open_session(request.pub) is None,
+        'register_required': is_register_required(request.pub),
         'errors': request.session.pop('flash_errors', []),
         'notices': request.session.pop('flash_ok', []),
     })

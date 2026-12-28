@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import PubMembership
 from finance import closing_services as cs
+from finance import register_services as rs
 from finance.closing_print import render_closing_text
 from finance.models import DailyClosing, MoneySource
 
@@ -43,6 +44,9 @@ FR = {
         "L'écart toléré n'est pas un nombre valide.",
     'The tolerance cannot be negative.':
         "L'écart toléré ne peut pas être négatif.",
+    'The register is already open.': 'La caisse est déjà ouverte.',
+    'The register is open again. Close it before reopening an earlier closing.':
+        "La caisse est de nouveau ouverte. Clôturez-la avant de rouvrir une clôture plus ancienne.",
     'Amount cannot have more than 2 decimal places.':
         'Le montant ne peut pas avoir plus de 2 décimales.',
 }
@@ -162,6 +166,8 @@ def _page_context(request, **extra):
         'errors': request.session.pop('flash_errors', []),
         'notices': request.session.pop('flash_ok', []),
         'form': {}, 'step': 'count',
+        'session': rs.get_open_session(pub),
+        'register_required': rs.is_register_required(pub),
     }
     context.update(extra)
     return context
@@ -344,4 +350,81 @@ def closing_tolerance(request):
         _flash(request, errors=_errors(exc))
     else:
         _flash(request, notice='Écart toléré enregistré.')
+    return redirect(reverse('web:closing') + '#reglages')
+
+
+OPENERS = (R.OWNER, R.MANAGER, R.CASHIER)
+
+
+def _open_context(request, **extra):
+    context = {
+        'sources': [(s, SOURCE_LABELS[s]) for s in MoneySource.values],
+        'errors': [], 'form': {}, 'step': 'count',
+        'session': rs.get_open_session(request.pub),
+    }
+    context.update(extra)
+    return context
+
+
+@pub_required
+def register_open(request):
+    if request.membership.role not in OPENERS:
+        raise Http404
+    pub = request.pub
+    if request.method != 'POST':
+        return render(request, 'web/closing/open.html', _open_context(request))
+
+    counted, raw, reasons, errors = _read_counts(request.POST)
+    if errors:
+        return render(request, 'web/closing/open.html',
+                      _open_context(request, form=raw, errors=errors),
+                      status=400)
+    try:
+        preview = rs.preview_opening(pub_id=pub.pk, user=request.user)
+    except ValidationError as exc:
+        return render(request, 'web/closing/open.html',
+                      _open_context(request, errors=_errors(exc)), status=400)
+
+    rows = []
+    for source in MoneySource.values:
+        diff = counted[source] - preview['expected'][source]
+        rows.append({
+            'source': source, 'label': SOURCE_LABELS[source],
+            'expected': preview['expected'][source],
+            'counted': counted[source], 'difference': diff,
+            'needs_reason': diff != 0,
+            'big': abs(diff) > preview['tolerance'],
+            'reason': reasons.get(source, ''),
+        })
+
+    if request.POST.get('step') == 'open':
+        try:
+            rs.open_register(
+                pub_id=pub.pk, user=request.user,
+                counted={s: str(v) for s, v in counted.items()},
+                reasons=reasons,
+                idempotency_key=_uuid(request.POST.get('key')))
+        except ValidationError as exc:
+            return render(request, 'web/closing/open.html', _open_context(
+                request, step='compare', form=raw, rows=rows, key=uuid4(),
+                tolerance=preview['tolerance'], errors=_errors(exc)),
+                status=400)
+        _flash(request, notice='Caisse ouverte. Bonne journée !')
+        return redirect('web:sale_list')
+
+    return render(request, 'web/closing/open.html', _open_context(
+        request, step='compare', form=raw, rows=rows, key=uuid4(),
+        tolerance=preview['tolerance']))
+
+
+@pub_required
+@require_POST
+def register_requirement(request):
+    _owner_only(request)
+    enabled = request.POST.get('required') == 'on'
+    rs.set_require_open_register(
+        pub_id=request.pub.pk, user=request.user, enabled=enabled)
+    _flash(request, notice=(
+        'La vente est bloquée tant que la caisse n’est pas ouverte.'
+        if enabled else 'La vente n’est plus bloquée par la caisse.'))
     return redirect(reverse('web:closing') + '#reglages')

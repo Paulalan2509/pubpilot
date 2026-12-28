@@ -101,6 +101,9 @@ class PubSetting(models.Model):
         default=20000,
     )
 
+    # When on, nobody can start a sale until the register is opened.
+    require_open_register = models.BooleanField(default=False)
+
     # A closing difference above this is flagged for the owner.
     closing_tolerance = models.DecimalField(
         max_digits=14,
