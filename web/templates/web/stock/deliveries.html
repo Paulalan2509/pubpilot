@@ -3,6 +3,7 @@
 {% block title %}Livraisons{% endblock %}
 {% block heading %}Livraisons{% endblock %}
 {% block content %}
+{% if pending_prices %}<div class="notice warn" role="status">{% icon 'alert' 18 %}{{ pending_prices }} prix de vente suggéré{{ pending_prices|pluralize }}. <a href="{% url 'web:price_suggestions' %}">Voir</a></div>{% endif %}
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 {% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
 <div class="tool-btns">

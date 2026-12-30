@@ -250,3 +250,12 @@ def brand_style(pub):
 def brand_dark(pub):
     from core.setup_services import DEFAULT_DARK, safe_hex
     return safe_hex(getattr(pub, 'brand_dark', None), DEFAULT_DARK)
+
+
+@register.filter
+def sub(value, other):
+    """value - other, for decimals in templates."""
+    try:
+        return Decimal(str(value)) - Decimal(str(other))
+    except (ArithmeticError, ValueError, TypeError):
+        return ''

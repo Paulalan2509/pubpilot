@@ -1,0 +1,21 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Prix suggérés{% endblock %}
+{% block heading %}Prix suggérés{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
+{% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+<p class="muted">Ces prix viennent des livraisons réceptionnées. Rien ne change tant que vous n'appliquez pas le nouveau prix.</p>
+<div class="cards">
+  {% for s in suggestions %}
+  <div class="rowcard static">
+    <span class="rc-text"><strong>{{ s.sale_unit.product.name }}</strong> <span class="muted">par {{ s.sale_unit.unit.name_fr }}</span>
+      <span>{{ s.old_price|fcfa:request.pub.currency }} → <strong>{{ s.new_price|fcfa:request.pub.currency }}</strong></span>
+      {% if s.unit_cost %}<span class="muted">Coût moyen : {{ s.unit_cost|fcfa:request.pub.currency }} · marge au nouveau prix : {{ s.new_price|sub:s.unit_cost|fcfa:request.pub.currency }}</span>{% endif %}
+      <span class="muted">Livraison du {{ s.delivery_item.delivery.delivery_date|date:"d/m/Y" }}</span></span>
+    <form method="post" action="{% url 'web:price_suggestion_apply' s.pk %}">{% csrf_token %}<button class="btn primary" type="submit">Appliquer</button></form>
+    <form method="post" action="{% url 'web:price_suggestion_dismiss' s.pk %}">{% csrf_token %}<button class="btn" type="submit">Ignorer</button></form>
+  </div>
+  {% empty %}<p class="empty">Aucun prix à valider.</p>{% endfor %}
+</div>
+{% endblock %}

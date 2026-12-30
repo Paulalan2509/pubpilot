@@ -452,6 +452,13 @@ def _close_sale(sale, user, customer=None):
 
         balance.quantity -= item.stock_quantity
 
+        # Save what these goods cost, for the margin figures.
+        if balance.average_unit_cost > 0:
+            item.cost_total = (
+                item.stock_quantity * balance.average_unit_cost
+            ).quantize(Decimal('0.01'))
+            item.save(update_fields=['cost_total'])
+
     for balance in balances.values():
         balance.save(update_fields=['quantity', 'updated_at'])
 

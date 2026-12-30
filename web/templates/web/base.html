@@ -40,6 +40,8 @@
       <p class="menu-title">Catalogue</p>
       <a href="{% url 'web:product_list' %}" {% if page|slice:":7" == 'product' or page|slice:":8" == 'category' %}class="on" aria-current="page"{% endif %}>{% icon 'bottle' %}<span>Produits</span></a>
       <a href="{% url 'web:stock_page' %}" {% if page == 'stock_page' %}class="on" aria-current="page"{% endif %}>{% icon 'layers' %}<span>Stock</span></a>
+      <a href="{% url 'web:margins' %}" {% if page == 'margins' %}class="on" aria-current="page"{% endif %}>{% icon 'trend' %}<span>Marges</span></a>
+      <a href="{% url 'web:price_suggestions' %}" {% if page == 'price_suggestions' %}class="on" aria-current="page"{% endif %}>{% icon 'bottle' %}<span>Prix suggérés</span></a>
       <a href="{% url 'web:supplier_list' %}" {% if page|slice:":8" == 'supplier' %}class="on" aria-current="page"{% endif %}>{% icon 'truck' %}<span>Fournisseurs</span></a>
       <a href="{% url 'web:count_list' %}" {% if page|slice:":5" == 'count' %}class="on" aria-current="page"{% endif %}>{% icon 'clipboard' %}<span>Inventaire</span></a>
       <a href="{% url 'web:loss_report' %}" {% if page == 'loss_report' %}class="on" aria-current="page"{% endif %}>{% icon 'trenddown' %}<span>Pertes</span></a>
@@ -105,6 +107,8 @@
       {% if role == 'OWNER' or role == 'MANAGER' %}
       <a href="{% url 'web:product_list' %}">{% icon 'bottle' %}<span>Produits</span></a>
       <a href="{% url 'web:stock_page' %}">{% icon 'layers' %}<span>Stock</span></a>
+      <a href="{% url 'web:margins' %}">{% icon 'trend' %}<span>Marges</span></a>
+      <a href="{% url 'web:price_suggestions' %}">{% icon 'bottle' %}<span>Prix suggérés</span></a>
       <a href="{% url 'web:supplier_list' %}">{% icon 'truck' %}<span>Fournisseurs</span></a>
       <a href="{% url 'web:count_list' %}">{% icon 'clipboard' %}<span>Inventaire</span></a>
       <a href="{% url 'web:loss_report' %}">{% icon 'trenddown' %}<span>Pertes</span></a>

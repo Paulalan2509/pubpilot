@@ -182,7 +182,7 @@ def create_delivery(*, pub_id, user, supplier_id, reference='',
 
 @transaction.atomic
 def add_delivery_item(*, delivery_id, user, product_unit_id, quantity,
-                      unit_cost='0'):
+                      unit_cost='0', selling_price=''):
     """
     One line of goods. Adding the same unit again adds to the quantity.
     A cashier lists quantities only: her cost entries are ignored.
@@ -210,22 +210,32 @@ def add_delivery_item(*, delivery_id, user, product_unit_id, quantity,
     cost = (_number(unit_cost or '0', "Le prix d'achat")
             if manager else Decimal('0'))
 
+    price = _optional_price(selling_price) if manager else None
+
     item = DeliveryItem.objects.filter(
         delivery=delivery, product_unit=pu).first()
     if item is None:
         item = DeliveryItem.objects.create(
             delivery=delivery, product_unit=pu, quantity=qty,
-            unit_cost=cost)
+            unit_cost=cost, selling_price=price)
     else:
         item.quantity += qty
         if manager and cost > 0:
             item.unit_cost = cost
-        item.save(update_fields=['quantity', 'unit_cost'])
+        if price is not None:
+            item.selling_price = price
+        item.save(update_fields=['quantity', 'unit_cost', 'selling_price'])
     record_audit_event(
         pub=delivery.pub, actor=user, action='delivery.item_added',
         obj=delivery, after={'product': product.name, 'unit': pu.unit.name_fr,
                              'quantity': str(item.quantity)})
     return item
+
+
+def _optional_price(value):
+    if value is None or not str(value).strip():
+        return None
+    return _number(value, 'Le prix de vente')
 
 
 def _item(delivery, item_id):
@@ -248,14 +258,19 @@ def remove_delivery_item(*, delivery_id, user, item_id):
 
 
 @transaction.atomic
-def set_item_cost(*, delivery_id, user, item_id, unit_cost):
+def set_item_cost(*, delivery_id, user, item_id, unit_cost,
+                  selling_price=None):
     """Managers only: the price paid per unit bought."""
     delivery, _ = _draft(delivery_id, user, managers_only=True)
     item = _item(delivery, item_id)
     cost = _number(unit_cost, "Le prix d'achat")
     before = item.unit_cost
     item.unit_cost = cost
-    item.save(update_fields=['unit_cost'])
+    fields = ['unit_cost']
+    if selling_price is not None:
+        item.selling_price = _optional_price(selling_price)
+        fields.append('selling_price')
+    item.save(update_fields=fields)
     if before != cost:
         record_audit_event(
             pub=delivery.pub, actor=user, action='delivery.cost_set',
@@ -313,6 +328,8 @@ def receive(*, delivery_id, user, pay_method='', paid_amount=''):
         amount = amount.quantize(Decimal('0.01'))
 
     received = receive_delivery(delivery_id=delivery.pk, user=user)
+    from .pricing import create_suggestions
+    create_suggestions(delivery)
 
     if amount > 0:
         from finance.models import ExpenseCategory

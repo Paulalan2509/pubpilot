@@ -289,6 +289,13 @@ class SaleItem(models.Model):
         validators=[MinValueValidator(0)],
     )
 
+    # What the goods cost the pub (stock quantity x average cost) at the
+    # moment the bill was completed. Null when no cost was known.
+    cost_total = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+    )
+
     # The order slip (bon de commande) this line was sent on. Null while
     # the waitress is still building the note. Once set, only the
     # cashier, a manager or the owner can remove the line.

@@ -206,6 +206,13 @@ class DeliveryItem(models.Model):
         validators=[MinValueValidator(0)]
     )
 
+    # Optional: the selling price per unit of sale (e.g. per bottle) the
+    # manager has in mind for this batch. Only ever a suggestion.
+    selling_price = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)]
+    )
+
     notes = models.CharField(max_length=255, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1077,3 +1084,44 @@ class StockIncident(models.Model):
             f'{self.get_incident_type_display()} - '
             f'{self.reported_at}'
         )
+
+
+class PriceSuggestion(models.Model):
+    """
+    A new selling price suggested by a received delivery. Nothing
+    changes until the owner or a manager applies it.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'En attente'
+        APPLIED = 'APPLIED', 'Appliqué'
+        DISMISSED = 'DISMISSED', 'Ignoré'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pub = models.ForeignKey(
+        'core.Pub', on_delete=models.PROTECT, related_name='price_suggestions')
+    delivery_item = models.OneToOneField(
+        DeliveryItem, on_delete=models.PROTECT, related_name='price_suggestion')
+    sale_unit = models.ForeignKey(
+        'catalog.ProductUnit', on_delete=models.PROTECT,
+        related_name='price_suggestions')
+    old_price = models.DecimalField(max_digits=14, decimal_places=2)
+    new_price = models.DecimalField(max_digits=14, decimal_places=2)
+    # Average cost per sale unit at reception, to show the margin.
+    unit_cost = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.PENDING)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+        blank=True, related_name='decided_price_suggestions')
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['pub', 'status'],
+                                name='price_sugg_pub_status_idx')]
+
+    def __str__(self):
+        return f'{self.sale_unit}: {self.old_price} -> {self.new_price}'

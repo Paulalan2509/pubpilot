@@ -5,6 +5,7 @@
 {% block content %}
 {% for error in errors %}<div class="alert" role="alert">{{ error }}</div>{% endfor %}
 {% for note in notices %}<div class="notice" role="status">{% icon 'check' 18 %}{{ note }}</div>{% endfor %}
+{% if pending_prices %}<div class="notice warn" role="status">{% icon 'alert' 18 %}{{ pending_prices }} prix de vente suggéré{{ pending_prices|pluralize }}. <a href="{% url 'web:price_suggestions' %}">Voir</a></div>{% endif %}
 <p class="back"><a href="{% url 'web:delivery_list' %}">← Livraisons</a></p>
 
 <section class="card">
@@ -22,11 +23,13 @@
     {% for i in items %}
     <div class="rowcard static">
       <span class="rc-text"><strong>{{ i.product_unit.product.name }}</strong>
-        <span class="muted">{{ i.quantity|qty }} {{ i.product_unit.unit.name_fr }}{% if is_manager and i.unit_cost %} × {{ i.unit_cost|fcfa:request.pub.currency }} = {{ i.line|fcfa:request.pub.currency }}{% endif %}</span></span>
+        <span class="muted">{{ i.quantity|qty }} {{ i.product_unit.unit.name_fr }}{% if is_manager and i.unit_cost %} × {{ i.unit_cost|fcfa:request.pub.currency }} = {{ i.line|fcfa:request.pub.currency }}{% endif %}</span>
+        {% if is_manager and i.selling_price is not None and i.sale_unit %}<span class="muted">Vente prévue : {{ i.selling_price|fcfa:request.pub.currency }} par {{ i.sale_unit.unit.name_fr }} (actuel : {{ i.sale_price_now|fcfa:request.pub.currency }})</span>{% endif %}</span>
       {% if draft %}
       {% if is_manager %}
       <form method="post" action="{% url 'web:delivery_item_cost' delivery.pk i.pk %}" class="inline-form">{% csrf_token %}
         <input name="unit_cost" inputmode="decimal" value="{{ i.unit_cost|default_if_none:'' }}" aria-label="Prix d'achat par unité" placeholder="Prix d'achat" size="8">
+        {% if i.sale_unit %}<input name="selling_price" inputmode="decimal" value="{{ i.selling_price|default_if_none:'' }}" aria-label="Prix de vente par {{ i.sale_unit.unit.name_fr }}" placeholder="Vente / {{ i.sale_unit.unit.name_fr }}" size="8">{% endif %}
         <button class="btn" type="submit">OK</button>
       </form>
       {% endif %}
@@ -50,7 +53,8 @@
       </select>
     </label>
     <label>Quantité reçue <input name="quantity" inputmode="decimal" required></label>
-    {% if is_manager %}<label>Prix d'achat par unité <input name="unit_cost" inputmode="decimal"></label>{% endif %}
+    {% if is_manager %}<label>Prix d'achat par unité <input name="unit_cost" inputmode="decimal"></label>
+    <label>Prix de vente prévu, par unité de vente (facultatif) <input name="selling_price" inputmode="decimal"></label>{% endif %}
     <button class="btn primary" type="submit">Ajouter</button>
   </form>
 </section>

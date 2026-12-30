@@ -1,0 +1,51 @@
+{% extends 'web/base.html' %}
+{% load ui %}
+{% block title %}Marges{% endblock %}
+{% block heading %}Marges{% endblock %}
+{% block content %}
+<div class="tool-btns">
+  <a class="btn{% if preset == '7j' %} primary{% endif %}" href="?periode=7j">7 derniers jours</a>
+  <a class="btn{% if preset == 'mois' %} primary{% endif %}" href="?periode=mois">Ce mois</a>
+  <a class="btn{% if preset == 'mois-dernier' %} primary{% endif %}" href="?periode=mois-dernier">Mois dernier</a>
+</div>
+<form method="get" class="closing-form">
+  <input type="hidden" name="periode" value="perso">
+  <label>Du <input type="date" name="du" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>Au <input type="date" name="au" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" type="submit">Afficher</button>
+</form>
+
+<section class="stat-grid">
+  <div class="card"><p class="muted">Ventes</p><p class="big-num">{{ totals.sales|fcfa:request.pub.currency }}</p></div>
+  <div class="card"><p class="muted">Coût des produits vendus</p><p class="big-num">{{ totals.cost|fcfa:request.pub.currency }}</p></div>
+  <div class="card"><p class="muted">Marge brute</p><p class="big-num">{{ totals.margin|fcfa:request.pub.currency }}</p>{% if totals.percent is not None %}<p class="muted">{{ totals.percent }} % des ventes avec coût connu</p>{% endif %}</div>
+  <div class="card"><p class="muted">Achats reçus</p><p class="big-num">{{ totals.purchases|fcfa:request.pub.currency }}</p></div>
+</section>
+
+{% if totals.uncosted %}
+<div class="notice warn" role="status">{% icon 'alert' 18 %}{{ totals.uncosted|fcfa:request.pub.currency }} de ventes n'ont pas de coût connu. Elles ne sont pas comptées dans la marge.</div>
+{% endif %}
+
+<section>
+  <h2 class="sec">Jour par jour</h2>
+  <div class="cards">
+    {% for r in rows %}
+    <div class="rowcard static">
+      <span class="rc-text"><strong>{{ r.date|date:"l d/m/Y" }}</strong>
+        <span class="muted">Ventes {{ r.sales|fcfa:request.pub.currency }} · Coût {{ r.cost|fcfa:request.pub.currency }} · Achats {{ r.purchases|fcfa:request.pub.currency }}</span></span>
+      <span><strong>{{ r.margin|fcfa:request.pub.currency }}</strong>{% if r.percent is not None %}<span class="muted"> ({{ r.percent }} %)</span>{% endif %}</span>
+    </div>
+    {% empty %}<p class="empty">Aucune vente ni achat sur cette période.</p>{% endfor %}
+  </div>
+</section>
+
+{% if missing %}
+<section>
+  <h2 class="sec">Produits vendus sans coût connu</h2>
+  <p class="muted">Réceptionnez une livraison avec le prix d'achat pour que leur marge soit calculée. Les ventes d'avant cette mise à jour n'ont pas de coût.</p>
+  <div class="cards">
+    {% for m in missing %}<div class="rowcard static"><span class="rc-text"><strong>{{ m.product_name }}</strong></span><span>{{ m.sales|fcfa:request.pub.currency }}</span></div>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

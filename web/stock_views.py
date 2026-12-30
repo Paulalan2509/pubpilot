@@ -2,6 +2,12 @@
 
 from decimal import Decimal
 
+from datetime import date, timedelta
+
+from django.utils import timezone
+from finance.margins import margin_report
+from inventory import pricing
+from inventory.pricing import pending_suggestions, sale_unit_for
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -194,6 +200,8 @@ def delivery_list(request):
         d.n_items = len(d.items.all())
         d.total = pur.delivery_total(d) if manager else None
     return render(request, 'web/stock/deliveries.html', {
+        'pending_prices': (pending_suggestions(request.pub).count()
+                           if manager else 0),
         'deliveries': deliveries, 'show': show, 'is_manager': manager,
         **_messages(request)})
 
@@ -237,7 +245,12 @@ def delivery_detail(request, delivery_id):
     items = list(delivery.items.all())
     for i in items:
         i.line = i.quantity * i.unit_cost
+        su = sale_unit_for(i.product_unit.product)
+        i.sale_unit = su
+        i.sale_price_now = su.current_price if su else None
     context = {
+        'pending_prices': (pending_suggestions(request.pub).count()
+                           if manager else 0),
         'delivery': delivery, 'items': items, 'is_manager': manager,
         'draft': delivery.status == Delivery.Status.DRAFT,
         'total': pur.delivery_total(delivery) if manager else None,
@@ -269,7 +282,8 @@ def delivery_item_add(request, delivery_id):
         request, lambda: pur.add_delivery_item(
             delivery_id=delivery.pk, user=request.user,
             product_unit_id=p.get('product_unit') or None,
-            quantity=p.get('quantity'), unit_cost=p.get('unit_cost') or '0'),
+            quantity=p.get('quantity'), unit_cost=p.get('unit_cost') or '0',
+            selling_price=p.get('selling_price', '')),
         'Produit ajouté.', _back_to(delivery))
     return response
 
@@ -293,8 +307,9 @@ def delivery_item_cost(request, delivery_id, item_id):
     response, _ = _run(
         request, lambda: pur.set_item_cost(
             delivery_id=delivery.pk, user=request.user, item_id=item_id,
-            unit_cost=request.POST.get('unit_cost')),
-        "Prix d'achat enregistré.", _back_to(delivery))
+            unit_cost=request.POST.get('unit_cost'),
+            selling_price=request.POST.get('selling_price')),
+        "Prix enregistrés.", _back_to(delivery))
     return response
 
 
@@ -324,3 +339,66 @@ def delivery_discard(request, delivery_id):
             reason=request.POST.get('reason', '')),
         'Livraison annulée.', 'web:delivery_list', _back_to(delivery))
     return response
+
+
+# ------------------------------------------------- prices and margins
+
+@pub_required
+def price_suggestions(request):
+    _managers_only(request)
+    return render(request, 'web/stock/price_suggestions.html', {
+        'suggestions': list(pending_suggestions(request.pub)),
+        **_messages(request)})
+
+
+@pub_required
+@require_POST
+def price_suggestion_apply(request, suggestion_id):
+    _managers_only(request)
+    response, _ = _run(
+        request, lambda: pricing.apply_suggestion(
+            pub_id=request.pub.pk, user=request.user,
+            suggestion_id=suggestion_id),
+        'Nouveau prix appliqué.', 'web:price_suggestions')
+    return response
+
+
+@pub_required
+@require_POST
+def price_suggestion_dismiss(request, suggestion_id):
+    _managers_only(request)
+    response, _ = _run(
+        request, lambda: pricing.dismiss_suggestion(
+            pub_id=request.pub.pk, user=request.user,
+            suggestion_id=suggestion_id),
+        'Suggestion ignorée.', 'web:price_suggestions')
+    return response
+
+
+def _date(value, default):
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@pub_required
+def margins(request):
+    _managers_only(request)
+    today = timezone.localdate()
+    preset = request.GET.get('periode') or 'mois'
+    first = today.replace(day=1)
+    if preset == '7j':
+        start, end = today - timedelta(days=6), today
+    elif preset == 'mois-dernier':
+        end = first - timedelta(days=1)
+        start = end.replace(day=1)
+    elif preset == 'perso':
+        start = _date(request.GET.get('du'), first)
+        end = _date(request.GET.get('au'), today)
+    else:
+        preset, start, end = 'mois', first, today
+    report = margin_report(pub_id=request.pub.pk, user=request.user,
+                           start=start, end=end)
+    return render(request, 'web/stock/margins.html', {
+        **report, 'preset': preset})

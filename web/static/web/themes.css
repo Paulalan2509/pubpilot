@@ -334,3 +334,8 @@ html[data-theme] .closing-form label.check input{margin:0;width:18px;height:18px
 /* a tick box beside its words (register setting) */
 html[data-theme] label.check{display:flex;align-items:center;gap:12px;font-weight:700}
 html[data-theme] label.check input[type=checkbox]{width:24px;height:24px;flex:none;padding:0;margin:0;accent-color:var(--gold)}
+
+/* margins page */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.stat-grid .card p{margin:0}
+.stat-grid .big-num{font-size:1.45rem;font-weight:800;margin-top:4px}
